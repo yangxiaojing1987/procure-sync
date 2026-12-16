@@ -18,6 +18,69 @@ const ACTION_LABELS: Record<string, string> = {
   DELETE: '删除',
 }
 
+const ACTION_COLORS: Record<string, string> = {
+  CREATE: '#67C23A',
+  DELETE: '#F56C6C',
+  UPDATE: '#409EFF',
+  STATUS_CHANGE: '#E6A23C',
+}
+
+function actionColor(action: string): string {
+  return ACTION_COLORS[action] ?? '#DCDFE6'
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  code: '编码',
+  name: '名称',
+  spec: '规格型号',
+  categoryCode: '品类',
+  unit: '计量单位',
+  taxRate: '税率',
+  status: '状态',
+  taxNo: '税号',
+  bankAccount: '银行账号',
+  contactName: '联系人',
+  contactPhone: '联系电话',
+  qualificationExpire: '资质到期日',
+  reason: '变更原因',
+}
+
+const FIELD_ORDER = [
+  'code',
+  'name',
+  'spec',
+  'categoryCode',
+  'unit',
+  'taxRate',
+  'status',
+  'taxNo',
+  'bankAccount',
+  'contactName',
+  'contactPhone',
+  'qualificationExpire',
+  'reason',
+]
+
+const STATUS_LABELS: Record<string, Record<string, string>> = {
+  material: { '1': '启用', '0': '停用' },
+  supplier: { '1': '合格', '2': '观察', '0': '停用' },
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  IT: 'IT 设备',
+  PACK: '包装耗材',
+  WARE: '仓储用品',
+  MEDIA: '媒体资产',
+}
+
+interface DiffRow {
+  key: string
+  label: string
+  before: string
+  after: string
+  changed: boolean
+}
+
 const BIZ_TYPE_OPTIONS = Object.entries(BIZ_TYPE_LABELS).map(
   ([value, label]) => ({ value, label }),
 )
@@ -99,6 +162,71 @@ function formatJson(value: unknown) {
   return JSON.stringify(value, null, 2)
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  return {}
+}
+
+function formatValue(field: string, value: unknown, bizType: string): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (field === 'status') {
+    const map = STATUS_LABELS[bizType]
+    const key = String(value)
+    return map && key in map ? map[key] : key
+  }
+  if (field === 'categoryCode') {
+    const key = String(value)
+    return CATEGORY_LABELS[key] ?? key
+  }
+  if (field === 'taxRate') return `${String(value)}%`
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+function compareFieldKey(a: string, b: string): number {
+  const ia = FIELD_ORDER.indexOf(a)
+  const ib = FIELD_ORDER.indexOf(b)
+  if (ia !== -1 && ib !== -1) return ia - ib
+  if (ia !== -1) return -1
+  if (ib !== -1) return 1
+  return a.localeCompare(b)
+}
+
+function diffRows(row: AuditLogItem): DiffRow[] {
+  const before = asRecord(row.beforeData)
+  const after = asRecord(row.afterData)
+  let keys: string[]
+  if (row.action === 'CREATE') {
+    keys = Object.keys(after)
+  } else if (row.action === 'DELETE') {
+    keys = Object.keys(before)
+  } else {
+    keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+  }
+  keys = keys.filter((key) => key !== 'reason').sort(compareFieldKey)
+
+  return keys.map((key) => {
+    const beforeRaw = before[key]
+    const afterRaw = after[key]
+    return {
+      key,
+      label: FIELD_LABELS[key] ?? key,
+      before: formatValue(key, beforeRaw, row.bizType),
+      after: formatValue(key, afterRaw, row.bizType),
+      changed: String(beforeRaw) !== String(afterRaw),
+    }
+  })
+}
+
+function getReason(row: AuditLogItem): string | null {
+  const after = asRecord(row.afterData)
+  const reason = after.reason
+  if (reason === null || reason === undefined || reason === '') return null
+  return typeof reason === 'object' ? JSON.stringify(reason) : String(reason)
+}
+
 onMounted(load)
 </script>
 
@@ -173,16 +301,51 @@ onMounted(load)
       <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
         <el-table-column type="expand">
           <template #default="{ row }">
-            <div class="expand-wrap">
-              <div class="expand-block">
-                <div class="expand-title">变更前</div>
-                <pre v-if="row.beforeData !== null && row.beforeData !== undefined" class="expand-json">{{ formatJson(row.beforeData) }}</pre>
-                <span v-else class="expand-empty">—</span>
-              </div>
-              <div class="expand-block">
-                <div class="expand-title">变更后</div>
-                <pre v-if="row.afterData !== null && row.afterData !== undefined" class="expand-json">{{ formatJson(row.afterData) }}</pre>
-                <span v-else class="expand-empty">—</span>
+            <div
+              class="expand-detail"
+              :style="{ borderLeftColor: actionColor(row.action) }"
+            >
+              <template v-if="diffRows(row).length > 0 || getReason(row)">
+                <div v-for="r in diffRows(row)" :key="r.key" class="diff-row">
+                  <span class="diff-field">{{ r.label }}</span>
+                  <span
+                    class="diff-old"
+                    :class="{ 'diff-old--empty': r.before === '—' }"
+                  >
+                    {{ r.before }}
+                  </span>
+                  <span class="diff-arrow">→</span>
+                  <span
+                    class="diff-new"
+                    :class="{ 'diff-new--empty': r.after === '—' }"
+                  >
+                    {{ r.after }}
+                  </span>
+                </div>
+
+                <div v-if="getReason(row)" class="diff-row">
+                  <span class="diff-field">变更原因</span>
+                  <span class="diff-old diff-old--empty">—</span>
+                  <span class="diff-arrow">→</span>
+                  <span class="diff-new">{{ getReason(row) }}</span>
+                </div>
+              </template>
+              <div v-else class="diff-empty">无变更明细</div>
+
+              <div class="raw-entry">
+                <el-popover placement="left" :width="420" trigger="click">
+                  <template #reference>
+                    <span class="origin-trigger">原始JSON</span>
+                  </template>
+                  <div class="origin-block">
+                    <div class="origin-title">变更前</div>
+                    <pre class="origin-json">{{ formatJson(row.beforeData) }}</pre>
+                  </div>
+                  <div class="origin-block">
+                    <div class="origin-title">变更后</div>
+                    <pre class="origin-json">{{ formatJson(row.afterData) }}</pre>
+                  </div>
+                </el-popover>
               </div>
             </div>
           </template>
@@ -267,39 +430,102 @@ onMounted(load)
   color: #909399;
 }
 
-.expand-wrap {
-  display: flex;
-  gap: 16px;
-  padding: 4px 8px;
+.expand-detail {
+  padding: 14px 16px 14px 20px;
+  background: #FAFAFA;
+  border-left: 3px solid #DCDFE6;
 }
 
-.expand-block {
+.diff-row {
+  display: flex;
+  align-items: center;
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+
+.diff-field {
+  flex: 0 0 96px;
+  font-size: 13px;
+  color: #909399;
+}
+
+.diff-old {
   flex: 1;
   min-width: 0;
+  font-size: 13px;
+  color: #909399;
+  text-decoration: line-through;
+  text-decoration-color: #DCDFE6;
+  word-break: break-all;
 }
 
-.expand-title {
-  margin-bottom: 6px;
+.diff-old--empty {
+  text-decoration: none;
+}
+
+.diff-arrow {
+  flex: 0 0 auto;
+  margin: 0 10px;
+  font-size: 13px;
+  color: #C0C4CC;
+}
+
+.diff-new {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #303133;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.diff-new--empty {
+  font-weight: 400;
+  color: #909399;
+}
+
+.diff-empty {
+  padding: 4px 0;
   font-size: 12px;
   color: #909399;
 }
 
-.expand-json {
+.raw-entry {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.origin-trigger {
+  font-size: 12px;
+  color: #909399;
+  cursor: pointer;
+  user-select: none;
+}
+
+.origin-trigger:hover {
+  color: #409EFF;
+}
+
+.origin-block + .origin-block {
+  margin-top: 12px;
+}
+
+.origin-title {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.origin-json {
   margin: 0;
-  padding: 8px 12px;
+  padding: 8px 10px;
   max-height: 200px;
   overflow: auto;
-  background: #f5f7fa;
-  border-radius: 4px;
-  font-family: monospace;
+  font-family: inherit;
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-all;
-}
-
-.expand-empty {
-  font-size: 12px;
-  color: #909399;
 }
 </style>
