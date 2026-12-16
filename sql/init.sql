@@ -519,7 +519,8 @@ select u.id, r.id from sys_user u join sys_role r on
 
 -- 单号序列
 insert into doc_sequence (biz_type, prefix, current_no) values
- ('DEMAND','XQ',1000), ('RFQ','XJ',2000), ('PO','DD',3000), ('DELIVERY','SH',4000);
+ ('DEMAND','XQ',1000), ('RFQ','XJ',2000), ('PO','DD',3000), ('DELIVERY','SH',4000),
+ ('supplier','SUP-',8);
 
 -- 物料（20 条，含两组易混项，用于演示 AI 匹配与查重）
 insert into material (code, name, spec, category_code, unit, tax_rate) values

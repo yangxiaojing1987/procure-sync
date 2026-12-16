@@ -7,6 +7,7 @@ import {
   type MaterialItem,
   type MaterialQuery,
 } from './api/material'
+import MaterialFormDrawer from './components/MaterialFormDrawer.vue'
 
 const CATEGORY_OPTIONS = [
   { value: 'IT', label: 'IT 设备' },
@@ -22,6 +23,22 @@ function categoryLabel(code: string) {
 const loading = ref(false)
 const rows = ref<MaterialItem[]>([])
 const total = ref(0)
+
+const drawerVisible = ref(false)
+const drawerMode = ref<'create' | 'edit'>('create')
+const editingId = ref<string | undefined>(undefined)
+
+function openCreate() {
+  drawerMode.value = 'create'
+  editingId.value = undefined
+  drawerVisible.value = true
+}
+
+function openEdit(row: MaterialItem) {
+  drawerMode.value = 'edit'
+  editingId.value = row.id
+  drawerVisible.value = true
+}
 
 const query = reactive({
   page: 1,
@@ -109,6 +126,13 @@ onMounted(load)
     <div class="page__header">
       <h2>M2 主数据 · 物料</h2>
       <span class="page__hint">Vue3 + Element Plus + TypeScript · 对接 /api/materials</span>
+      <el-button
+        class="page__create"
+        type="primary"
+        @click="openCreate"
+      >
+        新建物料
+      </el-button>
     </div>
 
     <el-card shadow="never">
@@ -178,8 +202,9 @@ onMounted(load)
         <el-table-column label="创建时间" width="150">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="90" align="center">
+        <el-table-column label="操作" width="130" align="center">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -197,6 +222,13 @@ onMounted(load)
         />
       </div>
     </el-card>
+
+    <MaterialFormDrawer
+      v-model:visible="drawerVisible"
+      :mode="drawerMode"
+      :material-id="editingId"
+      @saved="load"
+    />
   </div>
 </template>
 
@@ -224,6 +256,10 @@ onMounted(load)
 .page__hint {
   font-size: 12px;
   color: #909399;
+}
+
+.page__create {
+  margin-left: auto;
 }
 
 .pager {
