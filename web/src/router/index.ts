@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
+import AuditLogList from '../views/AuditLogList.vue'
 import Login from '../views/Login.vue'
 import MaterialList from '../views/MaterialList.vue'
 import SupplierList from '../views/SupplierList.vue'
@@ -30,6 +31,12 @@ const router = createRouter({
           name: 'suppliers',
           component: SupplierList,
           meta: { title: '供应商管理' },
+        },
+        {
+          path: 'audit-logs',
+          name: 'auditLogs',
+          component: AuditLogList,
+          meta: { title: '审计日志' },
         },
       ],
     },

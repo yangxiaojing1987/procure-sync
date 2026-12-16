@@ -19,7 +19,14 @@ export class PrismaService
     if (!connectionString) {
       throw new Error('DATABASE_URL 未配置，请检查 server/.env');
     }
-    super({ adapter: new PrismaPg({ connectionString }) });
+    // @prisma/adapter-pg 假定数据库会话时区是 UTC；
+    // 本地 PostgreSQL 默认是 Asia/Shanghai，强制会话时区为 UTC，避免读写时间整体偏移 8 小时
+    super({
+      adapter: new PrismaPg({
+        connectionString,
+        options: '-c timezone=UTC',
+      }),
+    });
   }
 
   async onModuleInit(): Promise<void> {

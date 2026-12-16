@@ -23,6 +23,10 @@ function handleLogout() {
         <el-menu-item index="/materials">物料主数据</el-menu-item>
         <el-menu-item index="/suppliers">供应商管理</el-menu-item>
       </el-menu>
+      <div class="layout__group">系统管理</div>
+      <el-menu :default-active="route.path" router class="layout__menu">
+        <el-menu-item index="/audit-logs">审计日志</el-menu-item>
+      </el-menu>
     </el-aside>
 
     <el-container class="layout__body">
