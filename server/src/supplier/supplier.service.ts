@@ -222,9 +222,6 @@ export class SupplierService {
         dto.qualificationExpire,
       );
     }
-    if (dto.status !== undefined && dto.status !== null) {
-      data.status = dto.status;
-    }
 
     if (Object.keys(data).length === 0) {
       return this.toItem(current as SupplierRow);

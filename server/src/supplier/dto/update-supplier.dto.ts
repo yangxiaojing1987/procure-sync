@@ -1,7 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Allow,
-  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -11,6 +10,8 @@ import {
 /**
  * 修改供应商入参：除 code 外所有字段可选，传了才更新。
  * code 允许出现在请求体里但会被忽略（不报错）。
+ * status 不允许通过 PUT 修改，状态只能走 PATCH /:id/status；
+ * 请求体带 status 时同样忽略且不报错（保留占位以通过全局 whitelist 校验）。
  * bankAccount 不传或传空串时保持库里原值不变。
  */
 export class UpdateSupplierDto {
@@ -77,11 +78,9 @@ export class UpdateSupplierDto {
   qualificationExpire?: string;
 
   @ApiPropertyOptional({
-    description: '状态：1 合格 / 2 观察 / 0 停用',
-    example: 1,
-    enum: [0, 1, 2],
+    description: '状态不可通过修改接口变更，传了也会被忽略；请使用 PATCH /suppliers/:id/status',
+    deprecated: true,
   })
-  @IsOptional()
-  @IsIn([0, 1, 2], { message: 'status 只能是 0、1 或 2' })
-  status?: number;
+  @Allow()
+  status?: unknown;
 }
