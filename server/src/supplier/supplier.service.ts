@@ -245,8 +245,10 @@ export class SupplierService {
   async changeStatus(
     id: string,
     dto: ChangeSupplierStatusDto,
+    operator: { id: string; name: string },
   ): Promise<SupplierItemDto> {
     const supplierId = this.toId(id);
+    const operatorId = this.toId(operator.id);
 
     const current = await this.prisma.supplier.findFirst({
       where: { id: supplierId, deleted_at: null },
@@ -286,8 +288,8 @@ export class SupplierService {
           biz_type: 'supplier',
           biz_id: supplierId,
           action: 'STATUS_CHANGE',
-          operator_id: null,
-          operator_name: null,
+          operator_id: operatorId,
+          operator_name: operator.name,
           before_data: { status: current.status },
           after_data: { status: dto.status, reason: dto.reason },
           prev_hash: null,

@@ -15,6 +15,8 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import type { RequestUser } from '../auth/jwt-auth.guard.js';
 import { ChangeSupplierStatusDto } from './dto/change-supplier-status.dto.js';
 import { CreateSupplierDto } from './dto/create-supplier.dto.js';
 import { QuerySupplierDto } from './dto/query-supplier.dto.js';
@@ -82,7 +84,11 @@ export class SupplierController {
   changeStatus(
     @Param('id') id: string,
     @Body() dto: ChangeSupplierStatusDto,
+    @CurrentUser() user: RequestUser,
   ): Promise<SupplierItemDto> {
-    return this.supplierService.changeStatus(id, dto);
+    return this.supplierService.changeStatus(id, dto, {
+      id: user.id,
+      name: user.displayName,
+    });
   }
 }

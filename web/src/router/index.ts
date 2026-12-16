@@ -1,11 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
+import Login from '../views/Login.vue'
 import MaterialList from '../views/MaterialList.vue'
 import SupplierList from '../views/SupplierList.vue'
+import { getToken } from '../utils/auth'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: Login,
+      meta: { public: true, title: '登录' },
+    },
     {
       path: '/',
       component: DefaultLayout,
@@ -26,6 +34,18 @@ const router = createRouter({
       ],
     },
   ],
+})
+
+router.beforeEach((to) => {
+  const token = getToken()
+  const isPublic = to.meta.public === true
+  if (!isPublic && !token) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.path === '/login' && token) {
+    return '/'
+  }
+  return true
 })
 
 export default router

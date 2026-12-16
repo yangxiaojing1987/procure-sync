@@ -54,6 +54,7 @@ async function bootstrap() {
         '点击 Try it out 可直接调用本地数据库。',
     )
     .setVersion('0.1.0')
+    .addBearerAuth()
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);

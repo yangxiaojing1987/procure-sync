@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { clearAuth, getUser, type AuthUser } from '../utils/auth'
 
 const route = useRoute()
+const router = useRouter()
 const pageTitle = computed(() => (route.meta.title as string | undefined) ?? '')
+const user = ref<AuthUser | null>(getUser())
+
+function handleLogout() {
+  clearAuth()
+  router.replace('/login')
+}
 </script>
 
 <template>
@@ -20,6 +28,17 @@ const pageTitle = computed(() => (route.meta.title as string | undefined) ?? '')
     <el-container class="layout__body">
       <el-header class="layout__header">
         <span class="layout__title">{{ pageTitle }}</span>
+        <el-dropdown class="layout__user" trigger="click" @command="handleLogout">
+          <span class="layout__user-trigger">
+            <span class="layout__user-name">{{ user?.displayName || user?.username }}</span>
+            <span v-if="user?.deptName" class="layout__user-dept">{{ user.deptName }}</span>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </el-header>
       <el-main class="layout__main">
         <router-view />
@@ -77,6 +96,27 @@ const pageTitle = computed(() => (route.meta.title as string | undefined) ?? '')
   font-size: 16px;
   font-weight: 600;
   color: #303133;
+}
+
+.layout__user {
+  margin-left: auto;
+  cursor: pointer;
+}
+
+.layout__user-trigger {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.layout__user-name {
+  font-size: 14px;
+  color: #303133;
+}
+
+.layout__user-dept {
+  font-size: 12px;
+  color: #909399;
 }
 
 .layout__main {

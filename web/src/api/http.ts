@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { clearAuth, getToken } from '../utils/auth'
 
 /** 后端统一错误体：{ code, message, detail } */
 interface ApiErrorBody {
@@ -14,6 +15,15 @@ const http = axios.create({
   timeout: 15000,
 })
 
+// 已登录时自动带上 Bearer token
+http.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
 http.interceptors.response.use(
   // 成功时直接返回业务数据，调用方不用再 .data
   (response) => response.data,
@@ -22,6 +32,16 @@ http.interceptors.response.use(
     // 优先用后端给的 message，其次兜底 axios 的错误信息
     const message = body?.message || error?.message || '请求失败'
     ElMessage.error(message)
+    // 只有 token 失效（DATA1001）才清理登录态并跳转登录页；
+    // 其他错误（如登录密码错误的 DATA1002）只弹提示，不跳转
+    if (body?.code === 'DATA1001') {
+      clearAuth()
+      if (window.location.pathname !== '/login') {
+        const current = window.location.pathname + window.location.search
+        window.location.href =
+          '/login?redirect=' + encodeURIComponent(current)
+      }
+    }
     return Promise.reject(error)
   },
 )
