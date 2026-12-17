@@ -105,14 +105,16 @@ procure-sync/
 │   │   ├── common/            业务异常与错误码
 │   │   └── prisma/            Prisma 服务（会话时区固定 UTC）
 │   └── scripts/               一次性运维脚本
-└── web/                       前端工程（Vue 3 + TypeScript + Vite + Element Plus）
-    └── src/
-        ├── api/               接口层：http 拦截器、物料、供应商、审计、登录
-        ├── views/             页面：登录、物料列表、供应商列表、审计日志
-        ├── components/        抽屉：物料表单、供应商表单
-        ├── layouts/           布局壳（侧边菜单 + 用户信息）
-        ├── router/            路由与登录守卫
-        └── utils/             登录态存取
+├── web/                       前端工程（Vue 3 + TypeScript + Vite + Element Plus）
+│   └── src/
+│       ├── api/               接口层：http 拦截器、物料、供应商、审计、登录
+│       ├── views/             页面：登录、物料列表、供应商列表、审计日志
+│       ├── components/        抽屉：物料表单、供应商表单
+│       ├── layouts/           布局壳（侧边菜单 + 用户信息）
+│       ├── router/            路由与登录守卫
+│       └── utils/             登录态存取
+└── sql/
+    └── init.sql               建表与种子数据（27 张表 + 演示数据）
 ```
 
 文档分三类：**项目需求**回答"要做什么"，**开发指南**回答"怎么做、别踩什么坑"，**知识卡片**是把概念和口径记成随身版。三者不混放。
