@@ -338,7 +338,7 @@ create table approval_flow (
     id          bigint generated always as identity primary key,
     biz_type    varchar(16) not null,              -- DEMAND / ORDER
     biz_id      bigint      not null,
-    level       smallint    not null,              -- 1 主管 / 2 总监 / 3 总经理
+    level       smallint    not null,              -- 1 主管 / 2 总经理（固定两级）
     status      varchar(16) not null default 'PENDING',
     created_at  timestamptz not null default now(),
     constraint uq_approval_flow unique (biz_type, biz_id, level)
@@ -505,15 +505,15 @@ select r.id, p.id from sys_role r join sys_permission p on p.code in
  ('auth:login','auth:password','rfq:quote:write')
 where r.code = 'SUPPLIER';
 
--- 用户（口令明文仅为演示：admin / 123456，实际另写哈希脚本）
--- WHY: password_hash 占位，登录实现时替换为 bcrypt/argon2 结果
+-- 用户（口令统一 123456）
+-- WHY: 六个账号存真实 bcrypt 哈希（cost 10，每个账号独立盐），执行完即可直接登录
 insert into sys_user (username, display_name, dept_name, password_hash, status) values
- ('admin',     '系统管理员', '信息部', '$2b$10$PLACEHOLDER_REPLACE_ME', 1),
- ('buyer01',   '王采购',     '采购部', '$2b$10$PLACEHOLDER_REPLACE_ME', 1),
- ('manager01', '李主管',     '采购部', '$2b$10$PLACEHOLDER_REPLACE_ME', 1),
- ('gm01',      '张总',       '总经理室','$2b$10$PLACEHOLDER_REPLACE_ME', 1),
- ('wh01',      '赵仓管',     '仓储部', '$2b$10$PLACEHOLDER_REPLACE_ME', 1),
- ('qc01',      '钱质检',     '质检部', '$2b$10$PLACEHOLDER_REPLACE_ME', 1);
+ ('admin',     '系统管理员', '信息部', '$2b$10$quwZCS3bRW8acCzgFQ9Ia.7T/aFq0WD14h3XbIlFHk/Qccym.cPNi', 1),
+ ('buyer01',   '王采购',     '采购部', '$2b$10$HGFX.OcLbLap2omHpTIabu00f/mTHrYXC2kIl.fgB9VOBPdP.e50a', 1),
+ ('manager01', '李主管',     '采购部', '$2b$10$OrzVZ/1tzyM10zL/FGgRBecVqG8HxlNMmBp7xHUxTaU/aQb7xZH2W', 1),
+ ('gm01',      '张总',       '总经理室','$2b$10$re/m5i22BGHYw9Ax94PvhueEp9Z.2IL9VZ9s6uVq5lRzXDKK5zBMe', 1),
+ ('wh01',      '赵仓管',     '仓储部', '$2b$10$ECOUknCUP1p6kkKebbTCW.gJVYHGB7kbACxt6uD.YKXNbKecVCOGG', 1),
+ ('qc01',      '钱质检',     '质检部', '$2b$10$BPLO4KT1flV11uVX6Midguo2joeMe0utDfosj7UIGxcL5mzSOZ8Vi', 1);
 
 insert into sys_user_role (user_id, role_id)
 select u.id, r.id from sys_user u join sys_role r on
@@ -577,9 +577,8 @@ insert into supplier (code, name, tax_no, contact_name, contact_phone, bank_acco
 
 -- 系统参数（阈值全部外置，改配置不发版）
 insert into system_param (param_key, param_value, remark) values
- ('approval.level1.amount','5000',   '5000 元以下主管审批'),
- ('approval.level2.amount','50000',  '5000-50000 主管+总监'),
- ('approval.level3.amount','50000',  '50000 以上加总经理'),
+ ('approval.level1.amount','5000',   '5000 元及以下仅主管一级审批'),
+ ('approval.level2.amount','5000',   '超过 5000 加总经理二级审批'),
  ('receipt.tolerance.rate','0.05',   '溢短装容差 ±5%'),
  ('rfq.min.supplier','3',            '询价最少邀请供应商数'),
  ('ai.match.auto.fill','0.85',       '相似度高于此值且领先 0.1 才自动填'),
