@@ -21,6 +21,7 @@ function handleLogout() {
       <div class="layout__group">采购业务</div>
       <el-menu :default-active="route.path" router class="layout__menu">
         <el-menu-item index="/demands">需求单</el-menu-item>
+        <el-menu-item index="/rfqs">询价单</el-menu-item>
       </el-menu>
       <div class="layout__group">M2 主数据</div>
       <el-menu :default-active="route.path" router class="layout__menu">

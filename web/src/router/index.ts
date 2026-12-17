@@ -4,6 +4,8 @@ import AuditLogList from '../views/AuditLogList.vue'
 import DemandList from '../views/DemandList.vue'
 import Login from '../views/Login.vue'
 import MaterialList from '../views/MaterialList.vue'
+import RfqCompare from '../views/RfqCompare.vue'
+import RfqList from '../views/RfqList.vue'
 import SupplierList from '../views/SupplierList.vue'
 import { getToken } from '../utils/auth'
 
@@ -26,6 +28,18 @@ const router = createRouter({
           name: 'demands',
           component: DemandList,
           meta: { title: '需求单' },
+        },
+        {
+          path: 'rfqs',
+          name: 'rfqs',
+          component: RfqList,
+          meta: { title: '询价单' },
+        },
+        {
+          path: 'rfqs/:id/compare',
+          name: 'rfqCompare',
+          component: RfqCompare,
+          meta: { title: '比价' },
         },
         {
           path: 'materials',
