@@ -702,6 +702,7 @@ export class DemandService {
       status: row.status,
       totalAmount: row.total_amount.toFixed(2),
       needDate: row.need_date ? this.formatDate(row.need_date) : null,
+      requesterId: row.requester_id.toString(),
       requesterName: row.sys_user.display_name,
       createdAt: row.created_at.toISOString(),
       itemCount: row._count.purchase_demand_item,

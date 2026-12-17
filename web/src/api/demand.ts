@@ -22,6 +22,7 @@ export interface DemandListItem {
   status: DemandStatus
   totalAmount: string
   needDate: string | null
+  requesterId: string
   requesterName: string
   createdAt: string
   itemCount: number

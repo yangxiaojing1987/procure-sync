@@ -33,6 +33,9 @@ export class DemandListItemDto {
   })
   needDate!: string | null;
 
+  @ApiProperty({ description: '申请人主键（字符串形式）', example: '2' })
+  requesterId!: string;
+
   @ApiProperty({ description: '申请人姓名', example: '王采购' })
   requesterName!: string;
 

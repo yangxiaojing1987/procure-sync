@@ -26,12 +26,9 @@ function statusMeta(status: string) {
   return STATUS_OPTIONS.find((o) => o.value === status)
 }
 
-/**
- * 列表接口暂未返回 requesterId，先用姓名比对判断是否本人创建。
- * 临时方案：后续后端补 requesterId 后只改这个函数。
- */
+/** 本人判断按申请人主键比对，不用姓名（重名会误判） */
 function isMine(row: DemandListItem): boolean {
-  return getUser()?.displayName === row.requesterName
+  return getUser()?.id === row.requesterId
 }
 
 const loading = ref(false)
