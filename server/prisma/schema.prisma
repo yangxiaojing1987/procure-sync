@@ -207,7 +207,7 @@ model purchase_demand_item {
 model purchase_order {
   id                  BigInt                @id @default(autoincrement())
   order_no            String                @unique @db.VarChar(32)
-  rfq_id              BigInt?
+  rfq_id              BigInt?               @unique(map: "uq_order_rfq", where: raw("(rfq_id IS NOT NULL)"))
   supplier_id         BigInt
   supplier_name       String                @db.VarChar(128)
   status              String                @default("DRAFT") @db.VarChar(16)
@@ -216,7 +216,10 @@ model purchase_order {
   version             Int                   @default(0)
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
   updated_at          DateTime              @default(now()) @db.Timestamptz(6)
+  created_by          BigInt?
+  expected_date       DateTime?             @db.Date
   delivery            delivery[]
+  sys_user            sys_user?             @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   rfq                 rfq?                  @relation(fields: [rfq_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   supplier            supplier              @relation(fields: [supplier_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   purchase_order_item purchase_order_item[]
@@ -279,20 +282,20 @@ model quote_item {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model rfq {
-  id              BigInt           @id @default(autoincrement())
-  rfq_no          String           @unique @db.VarChar(32)
+  id              BigInt          @id @default(autoincrement())
+  rfq_no          String          @unique @db.VarChar(32)
   demand_id       BigInt
-  status          String           @default("DRAFT") @db.VarChar(16)
-  deadline        DateTime         @db.Timestamptz(6)
+  status          String          @default("DRAFT") @db.VarChar(16)
+  deadline        DateTime        @db.Timestamptz(6)
   created_by      BigInt
-  awarded_at      DateTime?        @db.Timestamptz(6)
-  version         Int              @default(0)
-  created_at      DateTime         @default(now()) @db.Timestamptz(6)
-  updated_at      DateTime         @default(now()) @db.Timestamptz(6)
-  purchase_order  purchase_order[]
+  awarded_at      DateTime?       @db.Timestamptz(6)
+  version         Int             @default(0)
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime        @default(now()) @db.Timestamptz(6)
+  purchase_order  purchase_order?
   quote           quote[]
-  sys_user        sys_user         @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  purchase_demand purchase_demand  @relation(fields: [demand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sys_user        sys_user        @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_demand purchase_demand @relation(fields: [demand_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   rfq_item        rfq_item[]
   rfq_supplier    rfq_supplier[]
 
@@ -387,6 +390,7 @@ model sys_user {
   delivery        delivery[]
   inspection      inspection[]
   purchase_demand purchase_demand[]
+  purchase_order  purchase_order[]
   rfq             rfq[]
   sys_user_role   sys_user_role[]
 }
