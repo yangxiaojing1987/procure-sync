@@ -186,9 +186,12 @@ export function submitQuote(id: string, payload: SubmitQuotePayload) {
   return http.post<QuoteDetail>(`/rfqs/${id}/quotes`, payload)
 }
 
-/** 询价单的全部有效报价 */
-export function fetchQuotes(id: string) {
-  return http.get<QuoteListResult>(`/rfqs/${id}/quotes`)
+/** 询价单的全部有效报价；includeAll=true 时包含已落标/已撤回报价 */
+export function fetchQuotes(id: string, includeAll?: boolean) {
+  const url = includeAll
+    ? `/rfqs/${id}/quotes?includeAll=true`
+    : `/rfqs/${id}/quotes`
+  return http.get<QuoteListResult>(url)
 }
 
 /** 比价矩阵 */
