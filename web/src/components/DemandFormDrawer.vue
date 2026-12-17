@@ -1,0 +1,587 @@
+<script setup lang="ts">
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import {
+  createDemand,
+  fetchDemand,
+  updateDemand,
+  type DemandItemPayload,
+  type DemandPayload,
+} from '../api/demand'
+import { fetchMaterials, type MaterialItem } from '../api/material'
+
+const props = defineProps<{
+  visible: boolean
+  mode: 'create' | 'edit' | 'view'
+  demandId?: string
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:visible', value: boolean): void
+  (e: 'saved'): void
+}>()
+
+interface DemandFormRow {
+  /** 仅本地表格行 key，提交时剔除 */
+  key: number
+  materialId: string | undefined
+  materialName: string
+  spec: string
+  quantity: string
+  unit: string
+  estPrice: string
+}
+
+interface DemandFormState {
+  title: string
+  needDate: string
+  remark: string
+  items: DemandFormRow[]
+}
+
+let rowKeySeed = 0
+
+function createRow(data?: Partial<DemandFormRow>): DemandFormRow {
+  return {
+    key: ++rowKeySeed,
+    materialId: undefined,
+    materialName: '',
+    spec: '',
+    quantity: '',
+    unit: '',
+    estPrice: '',
+    ...data,
+  }
+}
+
+const formRef = ref<FormInstance>()
+const form = reactive<DemandFormState>({
+  title: '',
+  needDate: '',
+  remark: '',
+  items: [createRow()],
+})
+
+const saving = ref(false)
+const detailLoading = ref(false)
+const isView = computed(() => props.mode === 'view')
+const drawerTitle = computed(() => {
+  if (props.mode === 'create') return '新建需求单'
+  if (props.mode === 'edit') return '编辑需求单'
+  return '需求单详情'
+})
+
+const rules: FormRules = {
+  title: [
+    { required: true, whitespace: true, message: '请输入单据标题', trigger: 'blur' },
+    { max: 128, message: '标题长度不能超过 128', trigger: 'blur' },
+  ],
+  remark: [
+    { max: 500, message: '用途说明长度不能超过 500', trigger: 'blur' },
+  ],
+}
+
+// ---------- 物料远程搜索 ----------
+const materialOptions = ref<MaterialItem[]>([])
+const materialLoading = ref(false)
+let searchSeq = 0
+
+function materialOptionLabel(material: MaterialItem) {
+  return [material.code, material.name, material.spec]
+    .filter((part) => part !== null && part !== undefined && part !== '')
+    .join(' ')
+}
+
+function ensureSelectedOption(
+  materialId: string,
+  materialName: string,
+  spec: string | null,
+) {
+  if (materialOptions.value.some((m) => m.id === materialId)) return
+  materialOptions.value = [
+    ...materialOptions.value,
+    {
+      id: materialId,
+      code: '',
+      name: materialName,
+      spec,
+      categoryCode: '',
+      unit: '',
+      taxRate: '',
+      status: 1,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ]
+}
+
+async function searchMaterials(keyword = '') {
+  const seq = ++searchSeq
+  materialLoading.value = true
+  try {
+    const kw = keyword.trim()
+    const res = await fetchMaterials({
+      keyword: kw || undefined,
+      page: 1,
+      pageSize: 20,
+    })
+    if (seq !== searchSeq) return
+    // 保留已选物料的 option，避免搜索后下拉选项里找不到当前值
+    const selected = new Map<string, MaterialItem>()
+    for (const row of form.items) {
+      if (!row.materialId) continue
+      const existing = materialOptions.value.find((m) => m.id === row.materialId)
+      if (existing) selected.set(existing.id, existing)
+    }
+    const merged = new Map<string, MaterialItem>()
+    for (const item of res.items) merged.set(item.id, item)
+    for (const [id, item] of selected) {
+      if (!merged.has(id)) merged.set(id, item)
+    }
+    materialOptions.value = [...merged.values()]
+  } catch {
+    // http.ts 已统一提示
+  } finally {
+    if (seq === searchSeq) materialLoading.value = false
+  }
+}
+
+function handleMaterialChange(row: DemandFormRow) {
+  if (!row.materialId) {
+    row.materialId = undefined
+    row.materialName = ''
+    row.spec = ''
+    row.unit = ''
+    return
+  }
+  const material = materialOptions.value.find((m) => m.id === row.materialId)
+  if (material) {
+    row.materialName = material.name
+    row.spec = material.spec ?? ''
+    row.unit = material.unit
+  }
+}
+
+// ---------- 明细行编辑 ----------
+function sanitizeDecimal(value: string, scale: number): string {
+  let text = String(value ?? '').replace(/[^\d.]/g, '')
+  const firstDot = text.indexOf('.')
+  if (firstDot !== -1) {
+    text =
+      text.slice(0, firstDot + 1) +
+      text.slice(firstDot + 1).replace(/\./g, '')
+  }
+  if (text.startsWith('.')) text = `0${text}`
+  const dot = text.indexOf('.')
+  if (dot !== -1) text = text.slice(0, dot + 1 + scale)
+  return text
+}
+
+function handleDecimalInput(
+  row: DemandFormRow,
+  field: 'quantity' | 'estPrice',
+  value: string,
+) {
+  row[field] = sanitizeDecimal(value, field === 'quantity' ? 3 : 4)
+}
+
+function calcAmount(row: DemandFormRow): string {
+  const qty = Number(row.quantity)
+  const price = row.estPrice.trim() === '' ? 0 : Number(row.estPrice)
+  if (!Number.isFinite(qty) || !Number.isFinite(price) || qty <= 0 || price < 0) {
+    return '0.00'
+  }
+  return (qty * price).toFixed(2)
+}
+
+const totalAmount = computed(() =>
+  form.items
+    .reduce((sum, row) => sum + Number(calcAmount(row)), 0)
+    .toFixed(2),
+)
+
+function addRow() {
+  if (isView.value) return
+  form.items.push(createRow())
+}
+
+function removeRow(index: number) {
+  if (isView.value || form.items.length <= 1) return
+  form.items.splice(index, 1)
+}
+
+function validateItems(): string | null {
+  if (form.items.length === 0) return '请至少添加一条明细'
+  for (let i = 0; i < form.items.length; i++) {
+    const row = form.items[i]
+    const prefix = `第 ${i + 1} 行明细：`
+    if (!row.materialName.trim()) return `${prefix}请填写物料名称`
+    if (row.materialName.trim().length > 128) {
+      return `${prefix}物料名称不能超过 128 个字符`
+    }
+    if (row.spec.trim().length > 128) {
+      return `${prefix}规格型号不能超过 128 个字符`
+    }
+    if (!row.unit.trim()) return `${prefix}请填写单位`
+    if (row.unit.trim().length > 16) return `${prefix}单位不能超过 16 个字符`
+    if (!/^(?!0+(?:\.0+)?$)\d{1,15}(?:\.\d{1,3})?$/.test(row.quantity)) {
+      return `${prefix}数量必须大于 0，且最多 3 位小数`
+    }
+    if (
+      row.estPrice.trim() !== '' &&
+      !/^\d{1,14}(?:\.\d{1,4})?$/.test(row.estPrice)
+    ) {
+      return `${prefix}单价必须大于等于 0，且最多 4 位小数`
+    }
+  }
+  return null
+}
+
+// ---------- 打开 / 回填 ----------
+function trimDecimal(value: string): string {
+  if (!value.includes('.')) return value
+  return value.replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function resetForm() {
+  form.title = ''
+  form.needDate = ''
+  form.remark = ''
+  form.items = [createRow()]
+  materialOptions.value = []
+  materialLoading.value = false
+  searchSeq += 1
+}
+
+let openSeq = 0
+
+async function loadDetail(id: string, seq: number) {
+  detailLoading.value = true
+  try {
+    const detail = await fetchDemand(id)
+    if (seq !== openSeq) return
+    form.title = detail.title
+    form.needDate = detail.needDate ?? ''
+    form.remark = detail.remark ?? ''
+    form.items =
+      detail.items.length > 0
+        ? detail.items.map((item) =>
+            createRow({
+              materialId: item.materialId ?? undefined,
+              materialName: item.materialName,
+              spec: item.spec ?? '',
+              quantity: trimDecimal(item.quantity),
+              unit: item.unit,
+              estPrice: trimDecimal(item.estPrice),
+            }),
+          )
+        : [createRow()]
+    for (const item of detail.items) {
+      if (item.materialId) {
+        ensureSelectedOption(item.materialId, item.materialName, item.spec)
+      }
+    }
+  } catch {
+    // http.ts 已统一提示，拉详情失败直接关闭抽屉
+    if (seq === openSeq) emit('update:visible', false)
+  } finally {
+    if (seq === openSeq) detailLoading.value = false
+  }
+}
+
+function openDrawer() {
+  resetForm()
+  nextTick(() => formRef.value?.clearValidate())
+  if ((props.mode === 'edit' || props.mode === 'view') && props.demandId) {
+    const seq = ++openSeq
+    loadDetail(props.demandId, seq)
+  } else {
+    openSeq += 1
+  }
+}
+
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible) {
+      openDrawer()
+    } else {
+      openSeq += 1
+      searchSeq += 1
+      detailLoading.value = false
+      materialLoading.value = false
+      nextTick(() => formRef.value?.clearValidate())
+    }
+  },
+  { immediate: true },
+)
+
+// ---------- 保存 / 关闭 ----------
+function handleVisibleChange(value: boolean) {
+  emit('update:visible', value)
+}
+
+function handleClose() {
+  if (saving.value) return
+  emit('update:visible', false)
+}
+
+async function handleSubmit() {
+  if (saving.value || detailLoading.value || isView.value) return
+  if (!formRef.value) return
+
+  try {
+    await formRef.value.validate()
+  } catch {
+    return
+  }
+
+  const itemError = validateItems()
+  if (itemError) {
+    ElMessage.warning(itemError)
+    return
+  }
+
+  const payload: DemandPayload = {
+    title: form.title.trim(),
+    items: form.items.map((row) => {
+      const item: DemandItemPayload = {
+        materialName: row.materialName.trim(),
+        quantity: row.quantity.trim(),
+        unit: row.unit.trim(),
+      }
+      if (row.materialId) item.materialId = row.materialId
+      const spec = row.spec.trim()
+      if (spec) item.spec = spec
+      const estPrice = row.estPrice.trim()
+      if (estPrice) item.estPrice = estPrice
+      return item
+    }),
+  }
+  const needDate = form.needDate.trim()
+  if (needDate) payload.needDate = needDate
+  const remark = form.remark.trim()
+  if (remark) payload.remark = remark
+
+  saving.value = true
+  try {
+    if (props.mode === 'create') {
+      await createDemand(payload)
+    } else {
+      if (!props.demandId) return
+      await updateDemand(props.demandId, payload)
+    }
+    ElMessage.success('保存成功')
+    emit('saved')
+    emit('update:visible', false)
+  } catch {
+    // http.ts 已统一弹出错误提示，这里不再重复提示
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <el-drawer
+    :model-value="visible"
+    :title="drawerTitle"
+    size="880px"
+    :close-on-click-modal="false"
+    @update:model-value="handleVisibleChange"
+  >
+    <el-form
+      ref="formRef"
+      v-loading="detailLoading"
+      :model="form"
+      :rules="rules"
+      label-width="96px"
+      :disabled="isView"
+      @submit.prevent
+    >
+      <el-form-item label="单据标题" prop="title">
+        <el-input v-model="form.title" placeholder="请输入单据标题" maxlength="128" />
+      </el-form-item>
+
+      <el-form-item label="需求日期" prop="needDate">
+        <el-date-picker
+          v-model="form.needDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="选填"
+          style="width: 100%"
+        />
+      </el-form-item>
+
+      <el-form-item label="用途说明" prop="remark">
+        <el-input
+          v-model="form.remark"
+          type="textarea"
+          :rows="3"
+          maxlength="500"
+          show-word-limit
+          placeholder="选填"
+        />
+      </el-form-item>
+    </el-form>
+
+    <div class="items-section">
+      <div class="items-title">需求明细</div>
+      <el-table
+        v-loading="detailLoading"
+        :data="form.items"
+        row-key="key"
+        border
+        size="small"
+        style="width: 100%"
+      >
+        <el-table-column label="物料" width="160">
+          <template #default="{ row }">
+            <el-select
+              v-model="row.materialId"
+              filterable
+              remote
+              clearable
+              :remote-method="searchMaterials"
+              :loading="materialLoading"
+              :disabled="isView"
+              placeholder="搜索选择物料"
+              style="width: 100%"
+              @focus="searchMaterials('')"
+              @change="handleMaterialChange(row)"
+            >
+              <el-option
+                v-for="m in materialOptions"
+                :key="m.id"
+                :label="materialOptionLabel(m)"
+                :value="m.id"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="名称" min-width="120">
+          <template #default="{ row }">
+            <el-input
+              v-model="row.materialName"
+              maxlength="128"
+              :disabled="isView || Boolean(row.materialId)"
+              placeholder="物料名称"
+            />
+          </template>
+        </el-table-column>
+
+        <el-table-column label="规格" min-width="120">
+          <template #default="{ row }">
+            <el-input
+              v-model="row.spec"
+              maxlength="128"
+              :disabled="isView || Boolean(row.materialId)"
+              placeholder="选填"
+            />
+          </template>
+        </el-table-column>
+
+        <el-table-column label="数量" width="75">
+          <template #default="{ row }">
+            <el-input
+              :model-value="row.quantity"
+              inputmode="decimal"
+              :disabled="isView"
+              placeholder="0"
+              @input="handleDecimalInput(row, 'quantity', String($event))"
+            />
+          </template>
+        </el-table-column>
+
+        <el-table-column label="单位" width="65">
+          <template #default="{ row }">
+            <el-input
+              v-model="row.unit"
+              maxlength="16"
+              :disabled="isView || Boolean(row.materialId)"
+              placeholder="单位"
+            />
+          </template>
+        </el-table-column>
+
+        <el-table-column label="单价" width="85">
+          <template #default="{ row }">
+            <el-input
+              :model-value="row.estPrice"
+              inputmode="decimal"
+              :disabled="isView"
+              placeholder="0"
+              @input="handleDecimalInput(row, 'estPrice', String($event))"
+            />
+          </template>
+        </el-table-column>
+
+        <el-table-column label="金额" width="85" align="right">
+          <template #default="{ row }">{{ calcAmount(row) }}</template>
+        </el-table-column>
+
+        <el-table-column label="操作" width="55" align="center">
+          <template #default="{ $index }">
+            <el-button
+              link
+              type="danger"
+              :disabled="isView || form.items.length <= 1"
+              @click="removeRow($index)"
+            >
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="items-footer">
+        <el-button :disabled="isView" @click="addRow">+ 添加明细行</el-button>
+        <span class="items-total">合计金额：{{ totalAmount }}</span>
+      </div>
+    </div>
+
+    <template #footer>
+      <template v-if="isView">
+        <el-button @click="handleClose">关闭</el-button>
+      </template>
+      <template v-else>
+        <el-button :disabled="saving" @click="handleClose">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="detailLoading"
+          @click="handleSubmit"
+        >
+          保存
+        </el-button>
+      </template>
+    </template>
+  </el-drawer>
+</template>
+
+<style scoped>
+.items-section {
+  margin-top: 4px;
+}
+
+.items-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.items-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.items-total {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+</style>

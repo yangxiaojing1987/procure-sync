@@ -18,6 +18,10 @@ function handleLogout() {
   <el-container class="layout">
     <el-aside width="200px" class="layout__aside">
       <div class="layout__brand">采购协同管理系统</div>
+      <div class="layout__group">采购业务</div>
+      <el-menu :default-active="route.path" router class="layout__menu">
+        <el-menu-item index="/demands">需求单</el-menu-item>
+      </el-menu>
       <div class="layout__group">M2 主数据</div>
       <el-menu :default-active="route.path" router class="layout__menu">
         <el-menu-item index="/materials">物料主数据</el-menu-item>

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '../layouts/DefaultLayout.vue'
 import AuditLogList from '../views/AuditLogList.vue'
+import DemandList from '../views/DemandList.vue'
 import Login from '../views/Login.vue'
 import MaterialList from '../views/MaterialList.vue'
 import SupplierList from '../views/SupplierList.vue'
@@ -20,6 +21,12 @@ const router = createRouter({
       component: DefaultLayout,
       redirect: '/materials',
       children: [
+        {
+          path: 'demands',
+          name: 'demands',
+          component: DemandList,
+          meta: { title: '需求单' },
+        },
         {
           path: 'materials',
           name: 'materials',
