@@ -12,6 +12,7 @@ import {
 import RfqDetailDrawer from '../components/RfqDetailDrawer.vue'
 import RfqFormDrawer from '../components/RfqFormDrawer.vue'
 import { getUser } from '../utils/auth'
+import { can } from '../utils/permission'
 
 const STATUS_OPTIONS = [
   { value: 'DRAFT', label: '草稿', tagType: 'info' as const },
@@ -191,7 +192,12 @@ onMounted(load)
     <div class="page__header">
       <h2>M4 询价比价 · 询价单</h2>
       <span class="page__hint">Vue3 + Element Plus + TypeScript · 对接 /api/rfqs</span>
-      <el-button class="page__create" type="primary" @click="openCreate">
+      <el-button
+        v-if="can('rfq:create')"
+        class="page__create"
+        type="primary"
+        @click="openCreate"
+      >
         新建询价
       </el-button>
     </div>
@@ -290,7 +296,7 @@ onMounted(load)
               编辑
             </el-button>
             <el-popconfirm
-              v-if="row.status === 'DRAFT'"
+              v-if="row.status === 'DRAFT' && can('rfq:create')"
               title="确认发布该询价单？"
               @confirm="handlePublish(row)"
             >
@@ -306,7 +312,7 @@ onMounted(load)
               </template>
             </el-popconfirm>
             <el-popconfirm
-              v-if="row.status === 'DRAFT' || row.status === 'QUOTING'"
+              v-if="(row.status === 'DRAFT' || row.status === 'QUOTING') && can('rfq:void')"
               title="确认作废该询价单？"
               @confirm="handleVoid(row)"
             >

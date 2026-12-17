@@ -8,6 +8,7 @@ import {
   type MaterialQuery,
 } from '../api/material'
 import MaterialFormDrawer from '../components/MaterialFormDrawer.vue'
+import { can } from '../utils/permission'
 
 const CATEGORY_OPTIONS = [
   { value: 'IT', label: 'IT 设备' },
@@ -127,6 +128,7 @@ onMounted(load)
       <h2>M2 主数据 · 物料</h2>
       <span class="page__hint">Vue3 + Element Plus + TypeScript · 对接 /api/materials</span>
       <el-button
+        v-if="can('md:material:create')"
         class="page__create"
         type="primary"
         @click="openCreate"

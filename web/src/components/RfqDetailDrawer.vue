@@ -14,6 +14,7 @@ import {
 } from '../api/rfq'
 import { formatQty } from '../utils/number'
 import { getUser } from '../utils/auth'
+import { can } from '../utils/permission'
 import QuoteFormDrawer from './QuoteFormDrawer.vue'
 
 const props = defineProps<{
@@ -262,7 +263,7 @@ function goCompare() {
               {{ s.supplierCode }} {{ s.supplierName }}
             </el-tag>
             <el-button
-              v-if="detail.status === 'QUOTING'"
+              v-if="detail.status === 'QUOTING' && can('rfq:quote:write')"
               link
               type="primary"
               size="small"
@@ -325,16 +326,31 @@ function goCompare() {
       <template v-if="detail">
         <template v-if="detail.status === 'DRAFT' && isOwner">
           <el-button :disabled="actionLoading" @click="handleEdit">编辑</el-button>
-          <el-button :loading="actionLoading" type="primary" @click="handlePublish">
+          <el-button
+            v-if="can('rfq:create')"
+            :loading="actionLoading"
+            type="primary"
+            @click="handlePublish"
+          >
             发布
           </el-button>
-          <el-button :disabled="actionLoading" type="danger" @click="handleVoid">
+          <el-button
+            v-if="can('rfq:void')"
+            :disabled="actionLoading"
+            type="danger"
+            @click="handleVoid"
+          >
             作废
           </el-button>
         </template>
         <template v-else-if="detail.status === 'QUOTING'">
           <el-button type="primary" @click="goCompare">去比价</el-button>
-          <el-button :disabled="actionLoading" type="danger" @click="handleVoid">
+          <el-button
+            v-if="can('rfq:void')"
+            :disabled="actionLoading"
+            type="danger"
+            @click="handleVoid"
+          >
             作废
           </el-button>
         </template>

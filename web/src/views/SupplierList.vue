@@ -8,6 +8,7 @@ import {
   type SupplierQuery,
 } from '../api/supplier'
 import SupplierFormDrawer from '../components/SupplierFormDrawer.vue'
+import { can } from '../utils/permission'
 
 const STATUS_OPTIONS = [
   { value: 1, label: '合格', tagType: 'success' as const },
@@ -144,7 +145,12 @@ onMounted(load)
     <div class="page__header">
       <h2>M2 主数据 · 供应商</h2>
       <span class="page__hint">Vue3 + Element Plus + TypeScript · 对接 /api/suppliers</span>
-      <el-button class="page__create" type="primary" @click="handleCreate">
+      <el-button
+        v-if="can('md:supplier:create')"
+        class="page__create"
+        type="primary"
+        @click="handleCreate"
+      >
         新建供应商
       </el-button>
     </div>

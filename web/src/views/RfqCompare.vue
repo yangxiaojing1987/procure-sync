@@ -14,6 +14,7 @@ import {
 } from '../api/rfq'
 import { createOrder, fetchOrders } from '../api/order'
 import { formatQty } from '../utils/number'
+import { can } from '../utils/permission'
 
 const route = useRoute()
 const router = useRouter()
@@ -315,7 +316,7 @@ async function handleCreateOrder() {
           {{ statusMeta(compare.rfq.status)?.label ?? compare.rfq.status }}
         </el-tag>
         <el-button
-          v-if="compare.rfq.status === 'AWARDED'"
+          v-if="compare.rfq.status === 'AWARDED' && can('po:create')"
           type="primary"
           :disabled="orderGenerated || creatingOrder"
           :loading="creatingOrder"
@@ -416,7 +417,7 @@ async function handleCreateOrder() {
               {{ formatDelivery(s.deliveryDays) }} · 第 {{ s.rank }} 名
             </div>
             <div
-              v-if="compare.rfq.status === 'QUOTING' && !s.awarded"
+              v-if="compare.rfq.status === 'QUOTING' && !s.awarded && can('rfq:award')"
               class="award-actions"
             >
               <el-button

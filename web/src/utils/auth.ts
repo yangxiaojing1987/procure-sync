@@ -4,6 +4,7 @@ export interface AuthUser {
   displayName: string
   deptName: string | null
   roles: string[]
+  permissions?: string[]
 }
 
 const TOKEN_KEY = 'procure_token'

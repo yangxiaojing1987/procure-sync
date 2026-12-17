@@ -12,6 +12,7 @@ import {
 } from '../api/demand'
 import DemandFormDrawer from '../components/DemandFormDrawer.vue'
 import { getUser } from '../utils/auth'
+import { can } from '../utils/permission'
 
 const STATUS_OPTIONS = [
   { value: 'DRAFT', label: '草稿', tagType: 'info' as const },
@@ -226,7 +227,12 @@ onMounted(load)
     <div class="page__header">
       <h2>M3 需求管理 · 需求单</h2>
       <span class="page__hint">Vue3 + Element Plus + TypeScript · 对接 /api/demands</span>
-      <el-button class="page__create" type="primary" @click="openCreate">
+      <el-button
+        v-if="can('pd:demand:create')"
+        class="page__create"
+        type="primary"
+        @click="openCreate"
+      >
         新建需求单
       </el-button>
     </div>
@@ -339,7 +345,7 @@ onMounted(load)
               编辑
             </el-button>
             <el-popconfirm
-              v-if="row.status === 'DRAFT' && isMine(row)"
+              v-if="row.status === 'DRAFT' && isMine(row) && can('pd:demand:submit')"
               title="确认提交该需求单？"
               @confirm="handleSubmit(row)"
             >
@@ -355,7 +361,7 @@ onMounted(load)
               </template>
             </el-popconfirm>
             <el-popconfirm
-              v-if="row.status === 'PENDING' && isMine(row)"
+              v-if="row.status === 'PENDING' && isMine(row) && can('pd:demand:withdraw')"
               title="确认撤回该需求单？"
               @confirm="handleWithdraw(row)"
             >
@@ -371,7 +377,7 @@ onMounted(load)
               </template>
             </el-popconfirm>
             <el-button
-              v-if="row.status === 'PENDING' && !isMine(row)"
+              v-if="row.status === 'PENDING' && !isMine(row) && can('ap:task:handle')"
               link
               type="primary"
               size="small"
@@ -381,7 +387,7 @@ onMounted(load)
               通过
             </el-button>
             <el-button
-              v-if="row.status === 'PENDING' && !isMine(row)"
+              v-if="row.status === 'PENDING' && !isMine(row) && can('ap:task:handle')"
               link
               type="danger"
               size="small"
