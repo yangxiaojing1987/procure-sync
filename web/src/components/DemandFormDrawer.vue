@@ -9,6 +9,7 @@ import {
   type DemandPayload,
 } from '../api/demand'
 import { fetchMaterials, type MaterialItem } from '../api/material'
+import { formatQty } from '../utils/number'
 
 const props = defineProps<{
   visible: boolean
@@ -192,6 +193,17 @@ function calcAmount(row: DemandFormRow): string {
     return '0.00'
   }
   return (qty * price).toFixed(2)
+}
+
+/** 单价展示：最多 4 位小数，去掉末尾多余的零和小数点；空值/非数字原样返回 */
+function formatPrice(v: string): string {
+  if (v === null || v === undefined || v === '') return String(v ?? '')
+  const text = String(v).trim()
+  if (!text) return String(v)
+  const num = Number(text)
+  if (!Number.isFinite(num)) return String(v)
+  const result = num.toFixed(4).replace(/\.?0+$/, '')
+  return result === '-0' ? '0' : result
 }
 
 const totalAmount = computed(() =>
@@ -484,7 +496,9 @@ async function handleSubmit() {
 
         <el-table-column label="数量" width="75">
           <template #default="{ row }">
+            <span v-if="isView">{{ formatQty(row.quantity) }}</span>
             <el-input
+              v-else
               :model-value="row.quantity"
               inputmode="decimal"
               :disabled="isView"
@@ -507,7 +521,9 @@ async function handleSubmit() {
 
         <el-table-column label="单价" width="85">
           <template #default="{ row }">
+            <span v-if="isView">{{ formatPrice(row.estPrice) }}</span>
             <el-input
+              v-else
               :model-value="row.estPrice"
               inputmode="decimal"
               :disabled="isView"
