@@ -13,6 +13,9 @@ const props = defineProps<{
   visible: boolean
   rfqId: string
   supplierId: string
+  supplierCode: string
+  supplierName: string
+  hasQuote: boolean
   rfqItems: RfqItemDetail[]
   /** 可选：已存在该供应商报价时用于回填 */
   quote?: QuoteDetail | null
@@ -22,6 +25,13 @@ const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void
   (e: 'saved'): void
 }>()
+
+const drawerTitle = computed(() => {
+  const supplier = [props.supplierCode, props.supplierName]
+    .filter(Boolean)
+    .join(' ')
+  return supplier ? `录入报价 · ${supplier}` : '录入报价'
+})
 
 interface QuoteFormRow {
   key: number
@@ -220,11 +230,19 @@ watch(
 <template>
   <el-drawer
     :model-value="visible"
-    title="录入报价"
+    :title="drawerTitle"
     size="900px"
     :close-on-click-modal="false"
     @update:model-value="handleVisibleChange"
   >
+    <el-alert
+      v-if="hasQuote"
+      class="quote-alert"
+      type="warning"
+      :closable="false"
+      title="该供应商已提交过报价，保存将覆盖原报价"
+    />
+
     <el-table :data="rows" row-key="key" border size="small" style="width: 100%">
       <el-table-column prop="materialName" label="物料名称" min-width="110" />
       <el-table-column label="规格" min-width="100">
@@ -286,6 +304,10 @@ watch(
 </template>
 
 <style scoped>
+.quote-alert {
+  margin-bottom: 12px;
+}
+
 .quote-totals {
   margin-top: 12px;
   text-align: right;

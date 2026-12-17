@@ -55,6 +55,8 @@ const actionLoading = ref(false)
 
 const quoteVisible = ref(false)
 const quoteSupplierId = ref('')
+const quoteSupplierCode = ref('')
+const quoteSupplierName = ref('')
 const quoteExisting = ref<QuoteDetail | null>(null)
 
 let loadSeq = 0
@@ -124,16 +126,18 @@ function handleClose() {
   emit('update:visible', false)
 }
 
-function openQuoteForSupplier(supplierId: string) {
-  const existing = quotes.value.find((q) => q.supplierId === supplierId) ?? null
-  quoteSupplierId.value = supplierId
+function openQuoteForSupplier(supplier: {
+  supplierId: string
+  supplierCode: string
+  supplierName: string
+}) {
+  const existing =
+    quotes.value.find((q) => q.supplierId === supplier.supplierId) ?? null
+  quoteSupplierId.value = supplier.supplierId
+  quoteSupplierCode.value = supplier.supplierCode
+  quoteSupplierName.value = supplier.supplierName
   quoteExisting.value = existing
   quoteVisible.value = true
-}
-
-function handleOpenQuoteFromFooter() {
-  const first = detail.value?.suppliers[0]?.supplierId
-  if (first) openQuoteForSupplier(first)
 }
 
 function handleQuoteSaved() {
@@ -255,7 +259,7 @@ function goCompare() {
               link
               type="primary"
               size="small"
-              @click="openQuoteForSupplier(s.supplierId)"
+              @click="openQuoteForSupplier(s)"
             >
               录入报价
             </el-button>
@@ -320,7 +324,6 @@ function goCompare() {
           </el-button>
         </template>
         <template v-else-if="detail.status === 'QUOTING'">
-          <el-button @click="handleOpenQuoteFromFooter">录报价</el-button>
           <el-button type="primary" @click="goCompare">去比价</el-button>
           <el-button :disabled="actionLoading" type="danger" @click="handleVoid">
             作废
@@ -338,6 +341,9 @@ function goCompare() {
       v-model:visible="quoteVisible"
       :rfq-id="rfqId ?? ''"
       :supplier-id="quoteSupplierId"
+      :supplier-code="quoteSupplierCode"
+      :supplier-name="quoteSupplierName"
+      :has-quote="quoteExisting !== null"
       :rfq-items="detail?.items ?? []"
       :quote="quoteExisting"
       @saved="handleQuoteSaved"
