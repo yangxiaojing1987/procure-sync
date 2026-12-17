@@ -18,9 +18,11 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { RequestUser } from '../auth/jwt-auth.guard.js';
 import { CreateDemandDto } from './dto/create-demand.dto.js';
+import { ApproveDemandDto } from './dto/approve-demand.dto.js';
 import { DemandDetailDto } from './dto/demand-detail.dto.js';
 import { PaginatedDemandDto } from './dto/demand-list.dto.js';
 import { QueryDemandDto } from './dto/query-demand.dto.js';
+import { RejectDemandDto } from './dto/reject-demand.dto.js';
 import { UpdateDemandDto } from './dto/update-demand.dto.js';
 import { DemandService, type DemandOperator } from './demand.service.js';
 
@@ -112,6 +114,40 @@ export class DemandController {
     @CurrentUser() user: RequestUser,
   ): Promise<DemandDetailDto> {
     return this.demandService.withdraw(id, this.toOperator(user));
+  }
+
+  @Patch(':id/approve')
+  @ApiOperation({
+    summary: '审批通过需求单（PENDING → APPROVED）',
+    description:
+      '仅待审批状态可审批；不能审批自己提交的需求单（403 DATA3004）。' +
+      '审批备注可选，写入审计日志 after_data.reason。',
+  })
+  @ApiParam({ name: 'id', description: '需求单主键', example: '7' })
+  @ApiOkResponse({ description: '审批后的需求单', type: DemandDetailDto })
+  approve(
+    @Param('id') id: string,
+    @Body() dto: ApproveDemandDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<DemandDetailDto> {
+    return this.demandService.approve(id, dto, this.toOperator(user));
+  }
+
+  @Patch(':id/reject')
+  @ApiOperation({
+    summary: '审批驳回需求单（PENDING → REJECTED）',
+    description:
+      '仅待审批状态可驳回；驳回理由必填（≤200 字符），写入审计日志 after_data.reason；' +
+      '不能审批自己提交的需求单（403 DATA3004）。',
+  })
+  @ApiParam({ name: 'id', description: '需求单主键', example: '7' })
+  @ApiOkResponse({ description: '驳回后的需求单', type: DemandDetailDto })
+  reject(
+    @Param('id') id: string,
+    @Body() dto: RejectDemandDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<DemandDetailDto> {
+    return this.demandService.reject(id, dto, this.toOperator(user));
   }
 
   private toOperator(user: RequestUser): DemandOperator {

@@ -107,3 +107,23 @@ export function submitDemand(id: string) {
 export function withdrawDemand(id: string) {
   return http.patch<DemandDetail>(`/demands/${id}/withdraw`)
 }
+
+export interface ApproveDemandPayload {
+  /** 审批备注，可选，≤200 字符 */
+  remark?: string
+}
+
+export interface RejectDemandPayload {
+  /** 驳回理由，必填，≤200 字符 */
+  reason: string
+}
+
+/** 审批通过（PENDING → APPROVED） */
+export function approveDemand(id: string, payload: ApproveDemandPayload = {}) {
+  return http.patch<DemandDetail>(`/demands/${id}/approve`, payload)
+}
+
+/** 审批驳回（PENDING → REJECTED） */
+export function rejectDemand(id: string, payload: RejectDemandPayload) {
+  return http.patch<DemandDetail>(`/demands/${id}/reject`, payload)
+}

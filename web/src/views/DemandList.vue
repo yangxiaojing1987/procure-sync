@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  approveDemand,
   fetchDemands,
+  rejectDemand,
   submitDemand,
   withdrawDemand,
   type DemandListItem,
@@ -139,6 +141,65 @@ async function handleWithdraw(row: DemandListItem) {
   try {
     await withdrawDemand(row.id)
     ElMessage.success('已撤回')
+    load()
+  } catch {
+    // http.ts 已统一弹出错误提示
+  } finally {
+    actionLoading.value = null
+  }
+}
+
+async function handleApprove(row: DemandListItem) {
+  if (actionLoading.value) return
+  let remark = ''
+  try {
+    const result = await ElMessageBox.confirm('确认通过该需求单？', '审批通过', {
+      type: 'success',
+      confirmButtonText: '通过',
+      cancelButtonText: '取消',
+      showInput: true,
+      inputPlaceholder: '审批备注（可选）',
+    })
+    const data = result as unknown as { value?: string }
+    remark = (data?.value ?? '').trim()
+  } catch {
+    return
+  }
+  actionLoading.value = row.id
+  try {
+    await approveDemand(row.id, remark ? { remark } : {})
+    ElMessage.success('已通过')
+    load()
+  } catch {
+    // http.ts 已统一弹出错误提示
+  } finally {
+    actionLoading.value = null
+  }
+}
+
+async function handleReject(row: DemandListItem) {
+  if (actionLoading.value) return
+  let reason = ''
+  try {
+    const result = await ElMessageBox.prompt('请输入驳回理由', '审批驳回', {
+      confirmButtonText: '驳回',
+      cancelButtonText: '取消',
+      inputPlaceholder: '驳回理由（必填，≤200 字）',
+      inputValidator: (value: string) =>
+        value && value.trim() ? true : '请填写驳回理由',
+    })
+    reason = (result.value ?? '').trim()
+  } catch {
+    return
+  }
+  if (!reason) {
+    ElMessage.warning('请填写驳回理由')
+    return
+  }
+  actionLoading.value = row.id
+  try {
+    await rejectDemand(row.id, { reason })
+    ElMessage.success('已驳回')
     load()
   } catch {
     // http.ts 已统一弹出错误提示
@@ -312,6 +373,26 @@ onMounted(load)
                 </el-button>
               </template>
             </el-popconfirm>
+            <el-button
+              v-if="row.status === 'PENDING' && !isMine(row)"
+              link
+              type="primary"
+              size="small"
+              :disabled="actionLoading === row.id"
+              @click="handleApprove(row)"
+            >
+              通过
+            </el-button>
+            <el-button
+              v-if="row.status === 'PENDING' && !isMine(row)"
+              link
+              type="danger"
+              size="small"
+              :disabled="actionLoading === row.id"
+              @click="handleReject(row)"
+            >
+              驳回
+            </el-button>
           </template>
         </el-table-column>
 

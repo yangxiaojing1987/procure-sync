@@ -2,10 +2,12 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { ApproveDemandDto } from './dto/approve-demand.dto.js';
 import type {
   CreateDemandDto,
   DemandItemInputDto,
 } from './dto/create-demand.dto.js';
+import type { RejectDemandDto } from './dto/reject-demand.dto.js';
 import type {
   DemandDetailDto,
   DemandItemDto,
@@ -68,6 +70,15 @@ type ResolvedItem = {
 };
 
 const MAX_BIGINT = 9223372036854775807n;
+
+const DEMAND_STATUS_LABELS: Record<string, string> = {
+  DRAFT: '草稿',
+  PENDING: '待审批',
+  APPROVED: '已通过',
+  IN_RFQ: '询价中',
+  CLOSED: '已关闭',
+  REJECTED: '已驳回',
+};
 
 @Injectable()
 export class DemandService {
@@ -348,6 +359,86 @@ export class DemandService {
     });
   }
 
+  /** 审批通过：仅 PENDING → APPROVED，审批人不能是申请人本人 */
+  async approve(
+    id: string,
+    dto: ApproveDemandDto,
+    operator: DemandOperator,
+  ): Promise<DemandDetailDto> {
+    return this.review(id, operator, {
+      to: 'APPROVED',
+      reason: dto.remark?.trim() || '审批通过',
+      actionName: '审批通过',
+    });
+  }
+
+  /** 审批驳回：仅 PENDING → REJECTED，驳回理由只写入审计日志 */
+  async reject(
+    id: string,
+    dto: RejectDemandDto,
+    operator: DemandOperator,
+  ): Promise<DemandDetailDto> {
+    return this.review(id, operator, {
+      to: 'REJECTED',
+      reason: dto.reason.trim(),
+      actionName: '驳回',
+    });
+  }
+
+  private async review(
+    id: string,
+    operator: DemandOperator,
+    review: { to: string; reason: string; actionName: string },
+  ): Promise<DemandDetailDto> {
+    const demandId = this.toId(id, '需求单');
+    const operatorId = this.toId(operator.id, '用户');
+
+    // 校验顺序固定：单据存在 → 状态 PENDING → 不能审批自己提交的单据
+    const current = await this.prisma.purchase_demand.findFirst({
+      where: { id: demandId, deleted_at: null },
+      select: { id: true, status: true, requester_id: true },
+    });
+    if (!current) {
+      throw new BusinessException(
+        'DATA3001',
+        '需求单不存在',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    if (current.status !== 'PENDING') {
+      throw this.stateError(current.status, review.actionName);
+    }
+    if (current.requester_id === operatorId) {
+      throw new BusinessException(
+        'DATA3004',
+        '不能审批自己提交的需求单',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.purchase_demand.update({
+        where: { id: demandId },
+        data: { status: review.to },
+      });
+      await tx.audit_log.create({
+        data: {
+          biz_type: 'demand',
+          biz_id: demandId,
+          action: 'STATUS_CHANGE',
+          operator_id: operatorId,
+          operator_name: operator.name,
+          before_data: { status: 'PENDING' },
+          after_data: { status: review.to, reason: review.reason },
+          prev_hash: null,
+          hash: null,
+        },
+      });
+    });
+
+    return this.findOne(id);
+  }
+
   private async changeStatus(
     id: string,
     operator: DemandOperator,
@@ -535,9 +626,10 @@ export class DemandService {
   }
 
   private stateError(status: string, actionName: string): BusinessException {
+    const label = DEMAND_STATUS_LABELS[status] ?? status;
     return new BusinessException(
       'DATA3002',
-      `当前状态 ${status} 不允许${actionName}`,
+      `当前状态 ${label} 不允许${actionName}`,
       HttpStatus.CONFLICT,
     );
   }
