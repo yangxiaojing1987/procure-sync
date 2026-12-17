@@ -36,6 +36,12 @@ const router = createRouter({
           meta: { title: '询价单' },
         },
         {
+          path: 'orders',
+          name: 'orders',
+          component: () => import('../views/OrderList.vue'),
+          meta: { title: '采购订单' },
+        },
+        {
           path: 'rfqs/:id/compare',
           name: 'rfqCompare',
           component: RfqCompare,

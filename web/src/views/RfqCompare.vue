@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, h, ref, watch } from 'vue'
+import { ElDatePicker, ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import {
   awardRfq,
@@ -12,6 +12,7 @@ import {
   type CompareSupplier,
   type QuoteDetail,
 } from '../api/rfq'
+import { createOrder } from '../api/order'
 import { formatQty } from '../utils/number'
 
 const route = useRoute()
@@ -36,6 +37,13 @@ const loadError = ref<string | null>(null)
 const compare = ref<CompareResult | null>(null)
 const quotes = ref<QuoteDetail[]>([])
 const awarding = ref<string | null>(null)
+const expectedDate = ref('')
+const orderGenerated = ref(false)
+const creatingOrder = ref(false)
+
+const awardedSupplier = computed(
+  () => compare.value?.suppliers.find((s) => s.awarded) ?? null,
+)
 
 let loadSeq = 0
 
@@ -71,6 +79,8 @@ watch(
     compare.value = null
     quotes.value = []
     loadError.value = null
+    orderGenerated.value = false
+    expectedDate.value = ''
     loadData()
   },
   { immediate: true },
@@ -213,6 +223,74 @@ async function handleAward(supplier: CompareSupplier) {
     awarding.value = null
   }
 }
+
+async function handleCreateOrder() {
+  if (!compare.value || creatingOrder.value || orderGenerated.value) return
+  const supplier = awardedSupplier.value
+  if (!supplier) return
+  const rfq = compare.value.rfq
+  expectedDate.value = ''
+
+  try {
+    await ElMessageBox.confirm(
+      h('div', [
+        h('div', `中标供应商：${supplier.supplierName}`),
+        h('div', `含税合计：¥${formatMoney(supplier.totalIncl)}`),
+        h('div', `明细条数：${compare.value.lines.length} 条`),
+        h('div', { style: 'margin-top: 12px' }, [
+          h(
+            'div',
+            { style: 'margin-bottom: 6px; color: #606266; font-size: 13px' },
+            '预计到货日期',
+          ),
+          h(ElDatePicker, {
+            modelValue: expectedDate.value,
+            'onUpdate:modelValue': (value: string) => {
+              expectedDate.value = value ?? ''
+            },
+            type: 'date',
+            valueFormat: 'YYYY-MM-DD',
+            placeholder: '留空则取需求单的需求日期',
+            style: 'width: 100%',
+          }),
+        ]),
+      ]),
+      '生成采购订单',
+      {
+        confirmButtonText: '生成订单',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+
+  creatingOrder.value = true
+  try {
+    const payload: { rfqId: string; expectedDate?: string } = {
+      rfqId: rfq.id,
+    }
+    if (expectedDate.value) payload.expectedDate = expectedDate.value
+    const res = await createOrder(payload)
+    ElMessage.success(`已生成订单 ${res.orderNo}`)
+    router.push('/orders')
+  } catch (err) {
+    const error = err as {
+      message?: string
+      response?: { data?: { code?: string; message?: string } }
+    }
+    const code = error?.response?.data?.code
+    const message =
+      error?.response?.data?.message || error?.message || '生成订单失败'
+    ElMessage.error(message)
+    if (code === 'DATA5004') {
+      orderGenerated.value = true
+    }
+  } finally {
+    creatingOrder.value = false
+  }
+}
 </script>
 
 <template>
@@ -233,6 +311,15 @@ async function handleAward(supplier: CompareSupplier) {
         >
           {{ statusMeta(compare.rfq.status)?.label ?? compare.rfq.status }}
         </el-tag>
+        <el-button
+          v-if="compare.rfq.status === 'AWARDED'"
+          type="primary"
+          :disabled="orderGenerated || creatingOrder"
+          :loading="creatingOrder"
+          @click="handleCreateOrder"
+        >
+          {{ orderGenerated ? '已生成订单' : '生成订单' }}
+        </el-button>
       </template>
     </div>
 
