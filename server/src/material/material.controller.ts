@@ -18,6 +18,8 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import type { RequestUser } from '../auth/jwt-auth.guard.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
 import {
   DuplicateCheckDto,
@@ -84,8 +86,14 @@ export class MaterialController {
       '编码只能包含字母、数字与短横线。',
   })
   @ApiCreatedResponse({ description: '新建成功', type: MaterialItemDto })
-  create(@Body() dto: CreateMaterialDto): Promise<MaterialItemDto> {
-    return this.materialService.create(dto);
+  create(
+    @Body() dto: CreateMaterialDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<MaterialItemDto> {
+    return this.materialService.create(dto, {
+      id: user.id,
+      name: user.displayName,
+    });
   }
 
   @Put(':id')
@@ -99,8 +107,12 @@ export class MaterialController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateMaterialDto,
+    @CurrentUser() user: RequestUser,
   ): Promise<MaterialItemDto> {
-    return this.materialService.update(id, dto);
+    return this.materialService.update(id, dto, {
+      id: user.id,
+      name: user.displayName,
+    });
   }
 
   @Delete(':id')
@@ -113,7 +125,13 @@ export class MaterialController {
   })
   @ApiParam({ name: 'id', description: '物料主键', example: '1' })
   @ApiNoContentResponse({ description: '删除成功，无响应体' })
-  async remove(@Param('id') id: string): Promise<void> {
-    await this.materialService.remove(id);
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<void> {
+    await this.materialService.remove(id, {
+      id: user.id,
+      name: user.displayName,
+    });
   }
 }

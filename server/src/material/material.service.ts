@@ -35,6 +35,11 @@ type MaterialRow = {
 
 type MaterialAliasRow = { id: bigint; alias: string };
 
+export interface MaterialOperator {
+  id: string;
+  name: string;
+}
+
 @Injectable()
 export class MaterialService {
   constructor(private readonly prisma: PrismaService) {}
@@ -192,31 +197,55 @@ export class MaterialService {
     return { strong, weak };
   }
 
-  /** 新建物料。编码在未删除范围内唯一 */
-  async create(dto: CreateMaterialDto): Promise<MaterialItemDto> {
-    const exists = await this.prisma.material.findFirst({
-      where: { code: dto.code, deleted_at: null },
-      select: { id: true },
-    });
-    if (exists) {
-      throw new BusinessException(
-        'DATA2001',
-        '物料编码已存在',
-        HttpStatus.CONFLICT,
-      );
-    }
+  /** 新建物料。编码在未删除范围内唯一；业务写入与审计在同一事务 */
+  async create(
+    dto: CreateMaterialDto,
+    operator: MaterialOperator,
+  ): Promise<MaterialItemDto> {
+    const operatorId = BigInt(operator.id);
 
     try {
-      const created = await this.prisma.material.create({
-        data: {
-          code: dto.code,
-          name: dto.name,
-          spec: dto.spec ?? null,
-          category_code: dto.categoryCode,
-          unit: dto.unit,
-          tax_rate: dto.taxRate,
-          status: dto.status ?? 1,
-        },
+      const created = await this.prisma.$transaction(async (tx) => {
+        const exists = await tx.material.findFirst({
+          where: { code: dto.code, deleted_at: null },
+          select: { id: true },
+        });
+        if (exists) {
+          throw new BusinessException(
+            'DATA2001',
+            '物料编码已存在',
+            HttpStatus.CONFLICT,
+          );
+        }
+
+        const row = await tx.material.create({
+          data: {
+            code: dto.code,
+            name: dto.name,
+            spec: dto.spec ?? null,
+            category_code: dto.categoryCode,
+            unit: dto.unit,
+            tax_rate: dto.taxRate,
+            status: dto.status ?? 1,
+          },
+        });
+
+        await this.writeAudit(tx, {
+          bizId: row.id,
+          action: 'CREATE',
+          operatorId,
+          operatorName: operator.name,
+          afterData: {
+            code: row.code,
+            name: row.name,
+            categoryCode: row.category_code,
+            unit: row.unit,
+            taxRate: row.tax_rate.toFixed(2),
+            status: row.status,
+          },
+        });
+
+        return row;
       });
       return this.toItem(created as MaterialRow);
     } catch (error) {
@@ -232,40 +261,85 @@ export class MaterialService {
     }
   }
 
-  /** 修改物料。编码创建后不可变更 */
-  async update(id: string, dto: UpdateMaterialDto): Promise<MaterialItemDto> {
+  /** 修改物料。编码创建后不可变更；审计只记录实际发生变化的字段 */
+  async update(
+    id: string,
+    dto: UpdateMaterialDto,
+    operator: MaterialOperator,
+  ): Promise<MaterialItemDto> {
     const materialId = this.toId(id);
+    const operatorId = BigInt(operator.id);
 
-    const current = await this.prisma.material.findFirst({
-      where: { id: materialId, deleted_at: null },
-      select: { code: true },
-    });
-    if (!current) {
-      throw new BusinessException(
-        'DATA2005',
-        '物料不存在',
-        HttpStatus.NOT_FOUND,
-      );
-    }
-    if (dto.code !== undefined && dto.code !== current.code) {
-      throw new BusinessException(
-        'DATA2008',
-        '物料编码创建后不可修改',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.material.findFirst({
+        where: { id: materialId, deleted_at: null },
+      });
+      if (!current) {
+        throw new BusinessException(
+          'DATA2005',
+          '物料不存在',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      if (dto.code !== undefined && dto.code !== current.code) {
+        throw new BusinessException(
+          'DATA2008',
+          '物料编码创建后不可修改',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
 
-    const data: Prisma.materialUpdateInput = {};
-    if (dto.name !== undefined) data.name = dto.name;
-    if (dto.spec !== undefined) data.spec = dto.spec;
-    if (dto.categoryCode !== undefined) data.category_code = dto.categoryCode;
-    if (dto.unit !== undefined) data.unit = dto.unit;
-    if (dto.taxRate !== undefined) data.tax_rate = dto.taxRate;
-    if (dto.status !== undefined) data.status = dto.status;
+      const data: Prisma.materialUpdateInput = {};
+      if (dto.name !== undefined) data.name = dto.name;
+      if (dto.spec !== undefined) data.spec = dto.spec;
+      if (dto.categoryCode !== undefined) data.category_code = dto.categoryCode;
+      if (dto.unit !== undefined) data.unit = dto.unit;
+      if (dto.taxRate !== undefined) data.tax_rate = dto.taxRate;
+      if (dto.status !== undefined) data.status = dto.status;
 
-    const updated = await this.prisma.material.update({
-      where: { id: materialId },
-      data,
+      const row = await tx.material.update({
+        where: { id: materialId },
+        data,
+      });
+
+      const beforeRow = current as MaterialRow;
+      const afterRow = row as MaterialRow;
+      const pairs: Array<
+        [string, string | number | null, string | number | null]
+      > = [
+        ['name', beforeRow.name, afterRow.name],
+        ['spec', beforeRow.spec, afterRow.spec],
+        ['categoryCode', beforeRow.category_code, afterRow.category_code],
+        ['unit', beforeRow.unit, afterRow.unit],
+        ['taxRate', beforeRow.tax_rate.toFixed(2), afterRow.tax_rate.toFixed(2)],
+        ['status', beforeRow.status, afterRow.status],
+      ];
+      const beforeData: Record<string, string | number | null> = {};
+      const afterData: Record<string, string | number | null> = {};
+      for (const [key, beforeValue, afterValue] of pairs) {
+        if (beforeValue !== afterValue) {
+          beforeData[key] = beforeValue;
+          afterData[key] = afterValue;
+        }
+      }
+
+      const changedKeys = Object.keys(afterData);
+      if (changedKeys.length > 0) {
+        const action =
+          changedKeys.length === 1 && changedKeys[0] === 'status'
+            ? 'STATUS_CHANGE'
+            : 'UPDATE';
+        await this.writeAudit(tx, {
+          bizId: materialId,
+          action,
+          operatorId,
+          operatorName: operator.name,
+          beforeData,
+          afterData,
+        });
+      }
+
+      return row;
     });
     return this.toItem(updated as MaterialRow);
   }
@@ -273,44 +347,87 @@ export class MaterialService {
   /**
    * 软删除物料：写 deleted_at，不真删。
    * 被单据引用过的一律拒绝——删了会让历史单据指向一条不存在的物料。
+   * 业务写入与审计在同一事务。
    */
-  async remove(id: string): Promise<void> {
+  async remove(id: string, operator: MaterialOperator): Promise<void> {
     const materialId = this.toId(id);
+    const operatorId = BigInt(operator.id);
 
-    const current = await this.prisma.material.findFirst({
-      where: { id: materialId, deleted_at: null },
-      select: { id: true },
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.material.findFirst({
+        where: { id: materialId, deleted_at: null },
+        select: { id: true, code: true, name: true },
+      });
+      if (!current) {
+        throw new BusinessException(
+          'DATA2005',
+          '物料不存在',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      const [demandCount, rfqCount, orderCount] = await Promise.all([
+        tx.purchase_demand_item.count({
+          where: { material_id: materialId },
+        }),
+        tx.rfq_item.count({ where: { material_id: materialId } }),
+        tx.purchase_order_item.count({
+          where: { material_id: materialId },
+        }),
+      ]);
+
+      const total = demandCount + rfqCount + orderCount;
+      if (total > 0) {
+        throw new BusinessException(
+          'DATA2009',
+          `该物料已被 ${total} 张单据引用，不允许删除，请改为停用`,
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      await tx.material.update({
+        where: { id: materialId },
+        data: { deleted_at: new Date() },
+      });
+
+      await this.writeAudit(tx, {
+        bizId: materialId,
+        action: 'DELETE',
+        operatorId,
+        operatorName: operator.name,
+        beforeData: { code: current.code, name: current.name },
+      });
     });
-    if (!current) {
-      throw new BusinessException(
-        'DATA2005',
-        '物料不存在',
-        HttpStatus.NOT_FOUND,
-      );
-    }
+  }
 
-    const [demandCount, rfqCount, orderCount] = await this.prisma.$transaction([
-      this.prisma.purchase_demand_item.count({
-        where: { material_id: materialId },
-      }),
-      this.prisma.rfq_item.count({ where: { material_id: materialId } }),
-      this.prisma.purchase_order_item.count({
-        where: { material_id: materialId },
-      }),
-    ]);
-
-    const total = demandCount + rfqCount + orderCount;
-    if (total > 0) {
-      throw new BusinessException(
-        'DATA2009',
-        `该物料已被 ${total} 张单据引用，不允许删除，请改为停用`,
-        HttpStatus.CONFLICT,
-      );
-    }
-
-    await this.prisma.material.update({
-      where: { id: materialId },
-      data: { deleted_at: new Date() },
+  /** 在业务事务内写审计日志（prev_hash / hash 暂为 null） */
+  private async writeAudit(
+    tx: Prisma.TransactionClient,
+    entry: {
+      bizId: bigint;
+      action: string;
+      operatorId: bigint;
+      operatorName: string;
+      beforeData?: Prisma.InputJsonValue;
+      afterData?: Prisma.InputJsonValue;
+    },
+  ): Promise<void> {
+    await tx.audit_log.create({
+      data: {
+        biz_type: 'material',
+        biz_id: entry.bizId,
+        action: entry.action,
+        operator_id: entry.operatorId,
+        operator_name: entry.operatorName,
+        ...(entry.beforeData === undefined
+          ? {}
+          : { before_data: entry.beforeData }),
+        ...(entry.afterData === undefined
+          ? {}
+          : { after_data: entry.afterData }),
+        prev_hash: null,
+        hash: null,
+      },
     });
   }
 
