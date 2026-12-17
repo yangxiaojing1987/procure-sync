@@ -58,6 +58,8 @@ export interface OrderQuery {
   keyword?: string
   status?: string
   supplierId?: string
+  /** 按来源询价单筛选，比价页用来判断是否已生成订单 */
+  rfqId?: string
   /** YYYY-MM-DD */
   dateFrom?: string
   /** YYYY-MM-DD */
@@ -79,6 +81,7 @@ export function fetchOrders(params: OrderQuery = {}) {
   if (keyword) query.keyword = keyword
   if (params.status) query.status = params.status
   if (params.supplierId) query.supplierId = params.supplierId
+  if (params.rfqId) query.rfqId = params.rfqId
   if (params.dateFrom) query.dateFrom = params.dateFrom
   if (params.dateTo) query.dateTo = params.dateTo
   return http.get<OrderPageResult>('/orders', { params: query })

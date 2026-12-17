@@ -83,6 +83,17 @@ export class QueryOrderDto {
   supplierId?: string;
 
   @ApiPropertyOptional({
+    description: '来源询价单主键（字符串形式），精确匹配',
+    example: '13',
+    maxLength: 20,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20, { message: 'rfqId 最长 20 个字符' })
+  @Matches(/^\d+$/, { message: 'rfqId 必须是数字字符串' })
+  rfqId?: string;
+
+  @ApiPropertyOptional({
     description: '创建日期起（YYYY-MM-DD，按 created_at 匹配）',
     example: '2026-12-01',
   })

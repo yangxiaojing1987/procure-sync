@@ -95,6 +95,10 @@ export class OrderService {
       where.supplier_id = this.toId(query.supplierId, '供应商');
     }
 
+    if (query.rfqId) {
+      where.rfq_id = this.toId(query.rfqId, '询价单');
+    }
+
     if (query.dateFrom || query.dateTo) {
       const createdAt: Prisma.DateTimeFilter = {};
       if (query.dateFrom) {

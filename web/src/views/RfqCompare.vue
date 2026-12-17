@@ -12,7 +12,7 @@ import {
   type CompareSupplier,
   type QuoteDetail,
 } from '../api/rfq'
-import { createOrder } from '../api/order'
+import { createOrder, fetchOrders } from '../api/order'
 import { formatQty } from '../utils/number'
 
 const route = useRoute()
@@ -47,20 +47,22 @@ const awardedSupplier = computed(
 
 let loadSeq = 0
 
-/** 两个接口并行请求，合并 compare 与 quotes */
+/** 三个接口并行请求，合并 compare、quotes 与订单是否已生成 */
 async function loadData() {
   const id = rfqId.value
   if (!id) return
   const seq = ++loadSeq
   loading.value = true
   try {
-    const [compareData, quotesData] = await Promise.all([
+    const [compareData, quotesData, ordersData] = await Promise.all([
       fetchCompare(id),
       fetchQuotes(id, true),
+      fetchOrders({ rfqId: id, page: 1, pageSize: 1 }),
     ])
     if (seq !== loadSeq) return
     compare.value = compareData
     quotes.value = quotesData.items
+    orderGenerated.value = ordersData.total > 0
     loadError.value = null
   } catch {
     // http.ts 已统一弹出错误提示；失败不清空已有数据
@@ -274,6 +276,7 @@ async function handleCreateOrder() {
     if (expectedDate.value) payload.expectedDate = expectedDate.value
     const res = await createOrder(payload)
     ElMessage.success(`已生成订单 ${res.orderNo}`)
+    orderGenerated.value = true
     router.push('/orders')
   } catch (err) {
     const error = err as {
