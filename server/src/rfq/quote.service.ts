@@ -314,8 +314,11 @@ export class QuoteService {
     return this.toQuoteDto(this.computeQuote(row as QuoteDetailRow));
   }
 
-  /** 该询价单的全部有效报价（仅 SUBMITTED / AWARDED） */
-  async findQuotes(rfqIdParam: string): Promise<QuoteListDto> {
+  /** 该询价单的全部有效报价（默认仅 SUBMITTED / AWARDED；includeAll=true 时含全部状态） */
+  async findQuotes(
+    rfqIdParam: string,
+    includeAll = false,
+  ): Promise<QuoteListDto> {
     const rfqId = this.toId(rfqIdParam, '询价单');
 
     const rfq = await this.prisma.rfq.findFirst({
@@ -333,7 +336,9 @@ export class QuoteService {
     const rows = await this.prisma.quote.findMany({
       where: {
         rfq_id: rfqId,
-        status: { in: ['SUBMITTED', 'AWARDED'] },
+        ...(includeAll
+          ? {}
+          : { status: { in: ['SUBMITTED', 'AWARDED'] } }),
       },
       include: QUOTE_INCLUDE,
       orderBy: { id: 'asc' },

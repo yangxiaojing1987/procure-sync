@@ -4,6 +4,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -128,14 +129,29 @@ export class RfqController {
 
   @Get(':id/quotes')
   @ApiOperation({
-    summary: '询价单的全部报价（仅 SUBMITTED / AWARDED）',
+    summary:
+      '询价单的报价列表（默认不含已落标/已撤回，includeAll=true 返回全部）',
     description:
-      '返回该询价单的有效报价列表，包含每家报价的含税总价、不含税总价与明细。',
+      '默认只返回 SUBMITTED（已提交）与 AWARDED（已中标）的报价；' +
+      'includeAll=true 时一并返回 LOST（未中标）与 WITHDRAWN（已撤回），用于定标后复盘比价。',
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
+  @ApiQuery({
+    name: 'includeAll',
+    required: false,
+    type: Boolean,
+    description: '是否包含已落标/已撤回报价（默认 false，只返回 SUBMITTED / AWARDED）',
+    example: false,
+  })
   @ApiOkResponse({ description: '报价列表', type: QuoteListDto })
-  findQuotes(@Param('id') id: string): Promise<QuoteListDto> {
-    return this.quoteService.findQuotes(id);
+  findQuotes(
+    @Param('id') id: string,
+    @Query('includeAll') includeAll?: string,
+  ): Promise<QuoteListDto> {
+    return this.quoteService.findQuotes(
+      id,
+      includeAll === 'true' || includeAll === '1',
+    );
   }
 
   @Get(':id/compare')
