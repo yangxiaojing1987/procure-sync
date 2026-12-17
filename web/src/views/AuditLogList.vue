@@ -9,6 +9,10 @@ import {
 const BIZ_TYPE_LABELS: Record<string, string> = {
   supplier: '供应商',
   material: '物料',
+  demand: '需求单',
+  rfq: '询价单',
+  quote: '报价',
+  purchase_order: '采购订单',
 }
 
 const ACTION_LABELS: Record<string, string> = {

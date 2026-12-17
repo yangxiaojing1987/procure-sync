@@ -264,6 +264,10 @@ create table purchase_order (
     status        varchar(16) not null default 'DRAFT',
     total_amount  numeric(18,2) not null default 0,
     tax_amount    numeric(18,2) not null default 0,
+    -- WHY: 订单要能回答「谁下的单」和「答应供应商哪天到货」，
+    --      前者用于追责与超权限校验，后者是催货与到货看板的基准
+    created_by    bigint references sys_user(id),
+    expected_date date,
     version       integer not null default 0,
     created_at    timestamptz not null default now(),
     updated_at    timestamptz not null default now(),
@@ -272,6 +276,9 @@ create table purchase_order (
 );
 create index idx_order_status_time on purchase_order (status, created_at desc);
 create index idx_order_supplier on purchase_order (supplier_id);
+-- WHY: 一张询价单定标后只对应一张订单（分批到货在订单内累计 received_qty，不拆单），
+--      用部分唯一索引把「重复生成」挡在数据库层，不只靠代码校验
+create unique index uq_order_rfq on purchase_order (rfq_id) where rfq_id is not null;
 
 create table purchase_order_item (
     id            bigint generated always as identity primary key,
