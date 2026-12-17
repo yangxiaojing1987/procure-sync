@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { RequestUser } from '../auth/jwt-auth.guard.js';
+import { RequirePermission } from '../auth/permission.decorator.js';
 import { AwardRfqDto } from './dto/award-rfq.dto.js';
 import { CreateRfqDto } from './dto/create-rfq.dto.js';
 import { QueryRfqDto } from './dto/query-rfq.dto.js';
@@ -58,6 +59,7 @@ export class RfqController {
       '明细从需求单复制，创建后需求单状态变为 IN_RFQ。',
   })
   @ApiCreatedResponse({ description: '新建成功', type: RfqDetailDto })
+  @RequirePermission('rfq:create')
   create(
     @Body() dto: CreateRfqDto,
     @CurrentUser() user: RequestUser,
@@ -88,6 +90,7 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '发布后的询价单', type: RfqDetailDto })
+  @RequirePermission('rfq:create')
   publish(
     @Param('id') id: string,
     @CurrentUser() user: RequestUser,
@@ -102,6 +105,7 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '作废后的询价单', type: RfqDetailDto })
+  @RequirePermission('rfq:void')
   void(
     @Param('id') id: string,
     @CurrentUser() user: RequestUser,
@@ -119,6 +123,7 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '该份报价详情', type: QuoteDto })
+  @RequirePermission('rfq:quote:write')
   submitQuote(
     @Param('id') id: string,
     @Body() dto: SubmitQuoteDto,
@@ -176,6 +181,7 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '定标后的比价结果', type: RfqCompareDto })
+  @RequirePermission('rfq:award')
   award(
     @Param('id') id: string,
     @Body() dto: AwardRfqDto,

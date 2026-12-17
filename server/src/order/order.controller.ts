@@ -15,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { RequestUser } from '../auth/jwt-auth.guard.js';
+import { RequirePermission } from '../auth/permission.decorator.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { OrderDetailDto } from './dto/order-detail.dto.js';
 import { PaginatedOrderDto } from './dto/order-list.dto.js';
@@ -34,6 +35,7 @@ export class OrderController {
       '明细取中标报价明细并按含税口径汇总金额；生成后需求单 IN_RFQ → CLOSED。',
   })
   @ApiCreatedResponse({ description: '生成成功', type: OrderDetailDto })
+  @RequirePermission('po:create')
   create(
     @Body() dto: CreateOrderDto,
     @CurrentUser() user: RequestUser,

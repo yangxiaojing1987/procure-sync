@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { RequestUser } from '../auth/jwt-auth.guard.js';
+import { RequirePermission } from '../auth/permission.decorator.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
 import {
   DuplicateCheckDto,
@@ -86,6 +87,7 @@ export class MaterialController {
       '编码只能包含字母、数字与短横线。',
   })
   @ApiCreatedResponse({ description: '新建成功', type: MaterialItemDto })
+  @RequirePermission('md:material:create')
   create(
     @Body() dto: CreateMaterialDto,
     @CurrentUser() user: RequestUser,

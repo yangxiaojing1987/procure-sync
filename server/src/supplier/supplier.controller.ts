@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { RequestUser } from '../auth/jwt-auth.guard.js';
+import { RequirePermission } from '../auth/permission.decorator.js';
 import { ChangeSupplierStatusDto } from './dto/change-supplier-status.dto.js';
 import { CreateSupplierDto } from './dto/create-supplier.dto.js';
 import { QuerySupplierDto } from './dto/query-supplier.dto.js';
@@ -52,6 +53,7 @@ export class SupplierController {
       '税号在未删除范围内唯一（重复返回 409 DATA2003）。',
   })
   @ApiCreatedResponse({ description: '新建成功', type: SupplierItemDto })
+  @RequirePermission('md:supplier:create')
   create(@Body() dto: CreateSupplierDto): Promise<SupplierItemDto> {
     return this.supplierService.create(dto);
   }

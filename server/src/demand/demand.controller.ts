@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { RequestUser } from '../auth/jwt-auth.guard.js';
+import { RequirePermission } from '../auth/permission.decorator.js';
 import { CreateDemandDto } from './dto/create-demand.dto.js';
 import { ApproveDemandDto } from './dto/approve-demand.dto.js';
 import { DemandDetailDto } from './dto/demand-detail.dto.js';
@@ -64,6 +65,7 @@ export class DemandController {
       '申请人取当前登录用户，部门以用户信息为准；明细金额由数据库生成列计算并汇总到 total_amount。',
   })
   @ApiCreatedResponse({ description: '新建成功', type: DemandDetailDto })
+  @RequirePermission('pd:demand:create')
   create(
     @Body() dto: CreateDemandDto,
     @CurrentUser() user: RequestUser,
@@ -95,6 +97,7 @@ export class DemandController {
   })
   @ApiParam({ name: 'id', description: '需求单主键', example: '2' })
   @ApiOkResponse({ description: '提交后的需求单', type: DemandDetailDto })
+  @RequirePermission('pd:demand:submit')
   submit(
     @Param('id') id: string,
     @CurrentUser() user: RequestUser,
@@ -109,6 +112,7 @@ export class DemandController {
   })
   @ApiParam({ name: 'id', description: '需求单主键', example: '2' })
   @ApiOkResponse({ description: '撤回后的需求单', type: DemandDetailDto })
+  @RequirePermission('pd:demand:withdraw')
   withdraw(
     @Param('id') id: string,
     @CurrentUser() user: RequestUser,
@@ -125,6 +129,7 @@ export class DemandController {
   })
   @ApiParam({ name: 'id', description: '需求单主键', example: '7' })
   @ApiOkResponse({ description: '审批后的需求单', type: DemandDetailDto })
+  @RequirePermission('ap:task:handle')
   approve(
     @Param('id') id: string,
     @Body() dto: ApproveDemandDto,
@@ -142,6 +147,7 @@ export class DemandController {
   })
   @ApiParam({ name: 'id', description: '需求单主键', example: '7' })
   @ApiOkResponse({ description: '驳回后的需求单', type: DemandDetailDto })
+  @RequirePermission('ap:task:handle')
   reject(
     @Param('id') id: string,
     @Body() dto: RejectDemandDto,

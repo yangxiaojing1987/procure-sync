@@ -5,6 +5,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
+import { PermissionGuard } from './auth/permission.guard.js';
 import { AuditModule } from './audit/audit.module.js';
 import { DemandModule } from './demand/demand.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -41,6 +42,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AppService,
     // 全局登录守卫：默认所有接口都需要 Bearer token
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // 全局权限守卫：必须排在登录守卫之后，保证 request.user 已填充
+    { provide: APP_GUARD, useClass: PermissionGuard },
   ],
 })
 export class AppModule {}
