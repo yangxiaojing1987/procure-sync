@@ -631,6 +631,27 @@ join rfq r on r.id = q.rfq_id and r.rfq_no = 'XJ2001'
 join rfq_item ri on ri.rfq_id = r.id
 where ri.material_id = (select id from material where code = 'MA-1001');
 
+insert into quote_item (quote_id, rfq_item_id, unit_price, tax_rate, is_tax_included, delivery_days)
+select q.id, ri.id, 1520.0000, 13.00, true, 7
+from quote q join supplier s on s.id = q.supplier_id and s.code = 'SUP-001'
+join rfq r on r.id = q.rfq_id and r.rfq_no = 'XJ2001'
+join rfq_item ri on ri.rfq_id = r.id
+where ri.material_id = (select id from material where code = 'MA-1018');
+
+insert into quote_item (quote_id, rfq_item_id, unit_price, tax_rate, is_tax_included, delivery_days)
+select q.id, ri.id, 1400.0000, 13.00, false, 15
+from quote q join supplier s on s.id = q.supplier_id and s.code = 'SUP-002'
+join rfq r on r.id = q.rfq_id and r.rfq_no = 'XJ2001'
+join rfq_item ri on ri.rfq_id = r.id
+where ri.material_id = (select id from material where code = 'MA-1018');
+
+insert into quote_item (quote_id, rfq_item_id, unit_price, tax_rate, is_tax_included, delivery_days)
+select q.id, ri.id, 1580.0000, 13.00, true, 20
+from quote q join supplier s on s.id = q.supplier_id and s.code = 'SUP-003'
+join rfq r on r.id = q.rfq_id and r.rfq_no = 'XJ2001'
+join rfq_item ri on ri.rfq_id = r.id
+where ri.material_id = (select id from material where code = 'MA-1018');
+
 -- 一张历史已完成后订单，用于价格库演示
 insert into purchase_order (order_no, rfq_id, supplier_id, supplier_name, status, total_amount, tax_amount)
 select 'DD3001', null, s.id, s.name, 'DONE', 26000.00, 2991.15

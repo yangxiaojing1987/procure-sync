@@ -12,6 +12,7 @@ import {
   type CompareSupplier,
   type QuoteDetail,
 } from '../api/rfq'
+import { formatQty } from '../utils/number'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,7 +48,7 @@ async function loadData() {
   try {
     const [compareData, quotesData] = await Promise.all([
       fetchCompare(id),
-      fetchQuotes(id),
+      fetchQuotes(id, true),
     ])
     if (seq !== loadSeq) return
     compare.value = compareData
@@ -262,7 +263,7 @@ async function handleAward(supplier: CompareSupplier) {
 
           <el-table-column label="数量" min-width="90">
             <template #default="{ row }">
-              {{ row.quantity }} {{ row.unit }}
+              {{ formatQty(row.quantity) }} {{ row.unit }}
             </template>
           </el-table-column>
 

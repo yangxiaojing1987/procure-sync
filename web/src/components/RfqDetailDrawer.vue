@@ -12,6 +12,7 @@ import {
   type QuoteDetail,
   type RfqDetail,
 } from '../api/rfq'
+import { formatQty } from '../utils/number'
 import { getUser } from '../utils/auth'
 import QuoteFormDrawer from './QuoteFormDrawer.vue'
 
@@ -43,6 +44,12 @@ const QUOTE_STATUS_LABELS: Record<string, string> = {
   WITHDRAWN: '已撤回',
 }
 
+function quoteStatusTagType(status: string) {
+  if (status === 'AWARDED') return 'success'
+  if (status === 'LOST' || status === 'WITHDRAWN') return 'info'
+  return 'warning'
+}
+
 function statusMeta(status: string) {
   return STATUS_OPTIONS.find((o) => o.value === status)
 }
@@ -69,7 +76,7 @@ async function loadAll() {
   try {
     const [rfqData, quoteData, compareData] = await Promise.all([
       fetchRfq(id),
-      fetchQuotes(id),
+      fetchQuotes(id, true),
       fetchCompare(id),
     ])
     if (seq !== loadSeq) return
@@ -273,7 +280,7 @@ function goCompare() {
           <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
               <el-tag
-                :type="row.status === 'AWARDED' ? 'success' : 'warning'"
+                :type="quoteStatusTagType(row.status)"
                 size="small"
               >
                 {{ QUOTE_STATUS_LABELS[row.status] ?? row.status }}
@@ -306,7 +313,9 @@ function goCompare() {
           <el-table-column label="规格" min-width="140">
             <template #default="{ row }">{{ row.spec || '—' }}</template>
           </el-table-column>
-          <el-table-column prop="quantity" label="数量" width="100" />
+          <el-table-column label="数量" width="100">
+            <template #default="{ row }">{{ formatQty(row.quantity) }}</template>
+          </el-table-column>
           <el-table-column prop="unit" label="单位" width="80" />
         </el-table>
       </template>

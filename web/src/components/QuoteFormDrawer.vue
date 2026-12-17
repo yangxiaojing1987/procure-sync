@@ -8,6 +8,7 @@ import {
   type SubmitQuoteItemPayload,
   type SubmitQuotePayload,
 } from '../api/rfq'
+import { formatQty } from '../utils/number'
 
 const props = defineProps<{
   visible: boolean
@@ -248,7 +249,9 @@ watch(
       <el-table-column label="规格" min-width="100">
         <template #default="{ row }">{{ row.spec || '—' }}</template>
       </el-table-column>
-      <el-table-column prop="quantity" label="数量" width="75" />
+      <el-table-column label="数量" width="75">
+        <template #default="{ row }">{{ formatQty(row.quantity) }}</template>
+      </el-table-column>
       <el-table-column prop="unit" label="单位" width="60" />
       <el-table-column label="单价" width="100">
         <template #default="{ row }">
