@@ -272,7 +272,12 @@ export class OrderService {
         });
         const quoteItems = await tx.quote_item.findMany({
           where: { quote_id: winner.id },
-          select: { rfq_item_id: true, unit_price: true, tax_rate: true },
+          select: {
+            rfq_item_id: true,
+            unit_price: true,
+            tax_rate: true,
+            is_tax_included: true,
+          },
         });
         const quoteItemMap = new Map(
           quoteItems.map((item) => [item.rfq_item_id.toString(), item]),
@@ -288,6 +293,17 @@ export class OrderService {
             );
           }
           const demandItem = rfqItem.purchase_demand_item;
+          // 订单单价只表达含税单价：若中标报价按不含税录入（is_tax_included=false），
+          // 需用 unit_price × (1 + tax_rate / 100) 换算成含税单价，四舍五入到 4 位小数
+          const unitPrice = quoteItem.is_tax_included
+            ? new Prisma.Decimal(quoteItem.unit_price.toString())
+            : new Prisma.Decimal(quoteItem.unit_price.toString())
+                .mul(
+                  new Prisma.Decimal(1).plus(
+                    new Prisma.Decimal(quoteItem.tax_rate.toString()).div(100),
+                  ),
+                )
+                .toDecimalPlaces(4);
           return {
             order_id: order.id,
             material_id: demandItem.material_id,
@@ -295,7 +311,7 @@ export class OrderService {
             spec: demandItem.spec,
             unit: demandItem.unit,
             quantity: rfqItem.quantity,
-            unit_price: quoteItem.unit_price,
+            unit_price: unitPrice,
             tax_rate: quoteItem.tax_rate,
             // amount 是数据库生成列，绝对不能在这里赋值
           };
