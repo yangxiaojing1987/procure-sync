@@ -97,18 +97,13 @@ export class DemandService {
     }
 
     if (query.dateFrom || query.dateTo) {
-      const createdAt: Prisma.DateTimeFilter = {};
-      if (query.dateFrom) {
-        createdAt.gte = this.parseDateBoundary(
-          query.dateFrom,
-          'dateFrom',
-          false,
-        );
-      }
-      if (query.dateTo) {
-        createdAt.lte = this.parseDateBoundary(query.dateTo, 'dateTo', true);
-      }
-      where.created_at = createdAt;
+      // need_date 是 date 类型，按 YYYY-MM-DD 的 UTC 零点/当天末作为字符串边界比较；
+      // Prisma 要求完整 ISO-8601，这里只补 UTC 后缀，不做服务器本地时区换算；
+      // need_date 为 null 的单据在带日期条件时自然被排除
+      where.need_date = {
+        ...(query.dateFrom ? { gte: `${query.dateFrom}T00:00:00.000Z` } : {}),
+        ...(query.dateTo ? { lte: `${query.dateTo}T23:59:59.999Z` } : {}),
+      };
     }
 
     if (query.mine) {
@@ -592,24 +587,6 @@ export class DemandService {
       throw new BusinessException(
         'DATA2004',
         'needDate 格式不正确，应为 YYYY-MM-DD',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-    return date;
-  }
-
-  /** 查询条件的 YYYY-MM-DD 按服务器本地时区解析为当天起点或当天最后一毫秒 */
-  private parseDateBoundary(
-    value: string,
-    field: string,
-    endOfDay: boolean,
-  ): Date {
-    const time = endOfDay ? '23:59:59.999' : '00:00:00';
-    const date = new Date(`${value}T${time}`);
-    if (Number.isNaN(date.getTime())) {
-      throw new BusinessException(
-        'DATA2004',
-        `${field} 日期格式不正确`,
         HttpStatus.BAD_REQUEST,
       );
     }

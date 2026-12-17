@@ -73,7 +73,7 @@ export class QueryDemandDto {
   status?: string;
 
   @ApiPropertyOptional({
-    description: '创建日期起（YYYY-MM-DD，服务器本地时区）',
+    description: '需求日期起',
     example: '2026-12-01',
   })
   @IsOptional()
@@ -84,7 +84,7 @@ export class QueryDemandDto {
   dateFrom?: string;
 
   @ApiPropertyOptional({
-    description: '创建日期止（YYYY-MM-DD，服务器本地时区）',
+    description: '需求日期止',
     example: '2026-12-31',
   })
   @IsOptional()
