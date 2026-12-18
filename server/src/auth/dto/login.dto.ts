@@ -33,6 +33,20 @@ export class LoginUserDto {
   deptName!: string | null;
 
   @ApiProperty({
+    description: '绑定的供应商主键（字符串形式）；仅供应商账号有值，非供应商账号为 null',
+    example: '2',
+    nullable: true,
+  })
+  supplierId!: string | null;
+
+  @ApiProperty({
+    description: '绑定的供应商名称；仅供应商账号有值，非供应商账号为 null',
+    example: '北京云启科技有限公司',
+    nullable: true,
+  })
+  supplierName!: string | null;
+
+  @ApiProperty({
     description: '角色编码列表',
     example: ['ADMIN'],
     type: [String],

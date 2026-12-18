@@ -342,6 +342,7 @@ model supplier {
   purchase_order       purchase_order[]
   quote                quote[]
   rfq_supplier         rfq_supplier[]
+  sys_user             sys_user[]
 }
 
 model sys_permission {
@@ -385,6 +386,7 @@ model sys_user {
   created_at      DateTime          @default(now()) @db.Timestamptz(6)
   updated_at      DateTime          @default(now()) @db.Timestamptz(6)
   deleted_at      DateTime?         @db.Timestamptz(6)
+  supplier_id     BigInt?
   approval_record approval_record[]
   approval_task   approval_task[]
   delivery        delivery[]
@@ -392,6 +394,7 @@ model sys_user {
   purchase_demand purchase_demand[]
   purchase_order  purchase_order[]
   rfq             rfq[]
+  supplier        supplier?         @relation(fields: [supplier_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   sys_user_role   sys_user_role[]
 }
 

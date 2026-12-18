@@ -26,6 +26,8 @@ export class AuthService {
         username: true,
         display_name: true,
         dept_name: true,
+        supplier_id: true,
+        supplier: { select: { code: true, name: true } },
         password_hash: true,
         status: true,
         token_version: true,
@@ -98,6 +100,9 @@ export class AuthService {
         deptName: user.dept_name,
         roles,
         permissions,
+        supplierId:
+          user.supplier_id != null ? user.supplier_id.toString() : null,
+        supplierName: user.supplier?.name ?? null,
       },
     };
   }

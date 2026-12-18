@@ -50,6 +50,7 @@ create table sys_user (
     username        varchar(64)  not null,
     display_name    varchar(64)  not null,
     dept_name       varchar(64),
+    supplier_id     bigint,              -- 绑定的供应商主键，只有供应商账号有值；外键在 supplier 建表后补
     password_hash   varchar(128) not null,
     -- WHY: 停用或改密时自增，令牌校验时比对，实现"立即失效"
     token_version   integer      not null default 0,
@@ -139,6 +140,11 @@ create table supplier (
 );
 create unique index uq_supplier_code on supplier (code) where deleted_at is null;
 create unique index uq_supplier_tax_no on supplier (tax_no) where deleted_at is null and tax_no is not null;
+
+-- 供应商账号绑定：sys_user 先于 supplier 建表，外键在这里补上
+alter table sys_user
+    add constraint fk_sys_user_supplier
+    foreign key (supplier_id) references supplier(id);
 
 -- ------------------------------------------------------------
 -- 3. 单号序列
@@ -506,7 +512,7 @@ select r.id, p.id from sys_role r join sys_permission p on p.code in
 where r.code = 'SUPPLIER';
 
 -- 用户（口令统一 123456）
--- WHY: 六个账号存真实 bcrypt 哈希（cost 10，每个账号独立盐），执行完即可直接登录
+-- WHY: 七个账号存真实 bcrypt 哈希（cost 10，每个账号独立盐），执行完即可直接登录
 insert into sys_user (username, display_name, dept_name, password_hash, status) values
  ('admin',     '系统管理员', '信息部', '$2b$10$quwZCS3bRW8acCzgFQ9Ia.7T/aFq0WD14h3XbIlFHk/Qccym.cPNi', 1),
  ('buyer01',   '王采购',     '采购部', '$2b$10$HGFX.OcLbLap2omHpTIabu00f/mTHrYXC2kIl.fgB9VOBPdP.e50a', 1),
@@ -574,6 +580,15 @@ insert into supplier (code, name, tax_no, contact_name, contact_phone, bank_acco
  ('SUP-006','上海锐迈工业设备有限公司','91310115MA1K0066F','郑经理','13800000006','6222 **** **** 1006','2027-05-31',1),
  ('SUP-007','天津通联网络科技有限公司','91120116MA05Z0077G','冯经理','13800000007','6222 **** **** 1007','2027-11-30',1),
  ('SUP-008','广州锐拍影像器材有限公司','91440101MA5C0088H','许经理','13800000008','6222 **** **** 1008','2026-11-30',2);
+
+-- 供应商账号（必须在供应商种子之后插入，supplier_id 用子查询取 SUP-002）
+insert into sys_user (username, display_name, dept_name, password_hash, status, supplier_id) values
+ ('supplier01', '云启报价员', null, '$2b$10$HGFX.OcLbLap2omHpTIabu00f/mTHrYXC2kIl.fgB9VOBPdP.e50a', 1,
+  (select id from supplier where code = 'SUP-002'));
+
+insert into sys_user_role (user_id, role_id)
+select u.id, r.id from sys_user u join sys_role r on r.code = 'SUPPLIER'
+where u.username = 'supplier01';
 
 -- 系统参数（阈值全部外置，改配置不发版）
 insert into system_param (param_key, param_value, remark) values
