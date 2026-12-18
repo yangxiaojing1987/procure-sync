@@ -444,7 +444,7 @@ export class RfqService {
 
     const current = await this.prisma.rfq.findFirst({
       where: { id: rfqId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, created_by: true },
     });
     if (!current) {
       throw new BusinessException(
@@ -455,6 +455,13 @@ export class RfqService {
     }
     if (current.status !== 'DRAFT') {
       throw this.stateError(current.status, '发布');
+    }
+    if (current.created_by !== operatorId) {
+      throw new BusinessException(
+        'DATA4008',
+        '无权操作该询价单',
+        HttpStatus.FORBIDDEN,
+      );
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -482,7 +489,7 @@ export class RfqService {
 
     const current = await this.prisma.rfq.findFirst({
       where: { id: rfqId },
-      select: { id: true, status: true, demand_id: true },
+      select: { id: true, status: true, demand_id: true, created_by: true },
     });
     if (!current) {
       throw new BusinessException(
@@ -493,6 +500,13 @@ export class RfqService {
     }
     if (current.status !== 'DRAFT' && current.status !== 'QUOTING') {
       throw this.stateError(current.status, '作废');
+    }
+    if (current.created_by !== operatorId) {
+      throw new BusinessException(
+        'DATA4008',
+        '无权操作该询价单',
+        HttpStatus.FORBIDDEN,
+      );
     }
 
     await this.prisma.$transaction(async (tx) => {

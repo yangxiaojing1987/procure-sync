@@ -356,7 +356,7 @@ function goCompare() {
             去比价
           </el-button>
           <el-button
-            v-if="can('rfq:void')"
+            v-if="can('rfq:void') && isOwner"
             :disabled="actionLoading"
             type="danger"
             @click="handleVoid"

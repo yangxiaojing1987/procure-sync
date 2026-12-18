@@ -293,7 +293,7 @@ onMounted(load)
               编辑
             </el-button>
             <el-popconfirm
-              v-if="row.status === 'DRAFT' && can('rfq:create')"
+              v-if="row.status === 'DRAFT' && isOwner(row) && can('rfq:create')"
               title="确认发布该询价单？"
               @confirm="handlePublish(row)"
             >
@@ -309,7 +309,7 @@ onMounted(load)
               </template>
             </el-popconfirm>
             <el-popconfirm
-              v-if="(row.status === 'DRAFT' || row.status === 'QUOTING') && can('rfq:void')"
+              v-if="(row.status === 'DRAFT' || row.status === 'QUOTING') && isOwner(row) && can('rfq:void')"
               title="确认作废该询价单？"
               @confirm="handleVoid(row)"
             >
