@@ -77,13 +77,15 @@ async function loadAll() {
   try {
     const [rfqData, quoteData, compareData] = await Promise.all([
       fetchRfq(id),
-      fetchQuotes(id, true),
-      fetchCompare(id),
+      can('rfq:quote:view')
+        ? fetchQuotes(id, true)
+        : Promise.resolve(null),
+      can('rfq:compare') ? fetchCompare(id) : Promise.resolve(null),
     ])
     if (seq !== loadSeq) return
     detail.value = rfqData
-    quotes.value = quoteData.items
-    compare.value = compareData
+    quotes.value = quoteData?.items ?? []
+    compare.value = compareData ?? null
   } catch {
     // http.ts 已统一提示
     if (seq === loadSeq) emit('update:visible', false)
@@ -275,37 +277,39 @@ function goCompare() {
         </div>
 
         <!-- 报价情况 -->
-        <div class="section-title">报价情况</div>
-        <el-table :data="quotes" border size="small" style="width: 100%">
-          <el-table-column prop="supplierName" label="供应商" min-width="160" />
-          <el-table-column label="状态" width="90" align="center">
-            <template #default="{ row }">
-              <el-tag
-                :type="quoteStatusTagType(row.status)"
-                size="small"
-              >
-                {{ QUOTE_STATUS_LABELS[row.status] ?? row.status }}
-              </el-tag>
+        <template v-if="can('rfq:quote:view')">
+          <div class="section-title">报价情况</div>
+          <el-table :data="quotes" border size="small" style="width: 100%">
+            <el-table-column prop="supplierName" label="供应商" min-width="160" />
+            <el-table-column label="状态" width="90" align="center">
+              <template #default="{ row }">
+                <el-tag
+                  :type="quoteStatusTagType(row.status)"
+                  size="small"
+                >
+                  {{ QUOTE_STATUS_LABELS[row.status] ?? row.status }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="含税总价" width="120" align="right">
+              <template #default="{ row }">{{ formatMoney(row.totalIncl) }}</template>
+            </el-table-column>
+            <el-table-column label="不含税总价" width="120" align="right">
+              <template #default="{ row }">{{ formatMoney(row.totalExcl) }}</template>
+            </el-table-column>
+            <el-table-column label="交期" width="80" align="center">
+              <template #default="{ row }">
+                {{ row.deliveryDays === null ? '—' : `${row.deliveryDays} 天` }}
+              </template>
+            </el-table-column>
+            <el-table-column label="提交时间" width="140">
+              <template #default="{ row }">{{ formatDateTime(row.submittedAt) }}</template>
+            </el-table-column>
+            <template #empty>
+              <el-empty description="暂无报价" />
             </template>
-          </el-table-column>
-          <el-table-column label="含税总价" width="120" align="right">
-            <template #default="{ row }">{{ formatMoney(row.totalIncl) }}</template>
-          </el-table-column>
-          <el-table-column label="不含税总价" width="120" align="right">
-            <template #default="{ row }">{{ formatMoney(row.totalExcl) }}</template>
-          </el-table-column>
-          <el-table-column label="交期" width="80" align="center">
-            <template #default="{ row }">
-              {{ row.deliveryDays === null ? '—' : `${row.deliveryDays} 天` }}
-            </template>
-          </el-table-column>
-          <el-table-column label="提交时间" width="140">
-            <template #default="{ row }">{{ formatDateTime(row.submittedAt) }}</template>
-          </el-table-column>
-          <template #empty>
-            <el-empty description="暂无报价" />
-          </template>
-        </el-table>
+          </el-table>
+        </template>
 
         <!-- ③ 询价明细 -->
         <div class="section-title">询价明细</div>
@@ -344,7 +348,13 @@ function goCompare() {
           </el-button>
         </template>
         <template v-else-if="detail.status === 'QUOTING'">
-          <el-button type="primary" @click="goCompare">去比价</el-button>
+          <el-button
+            v-if="can('rfq:compare')"
+            type="primary"
+            @click="goCompare"
+          >
+            去比价
+          </el-button>
           <el-button
             v-if="can('rfq:void')"
             :disabled="actionLoading"
@@ -355,7 +365,13 @@ function goCompare() {
           </el-button>
         </template>
         <template v-else-if="detail.status === 'AWARDED'">
-          <el-button type="primary" @click="goCompare">去比价</el-button>
+          <el-button
+            v-if="can('rfq:compare')"
+            type="primary"
+            @click="goCompare"
+          >
+            去比价
+          </el-button>
         </template>
         <el-button @click="handleClose">关闭</el-button>
       </template>

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearAuth, getUser, type AuthUser } from '../utils/auth'
+import { can } from '../utils/permission'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,15 +27,36 @@ function handleLogout() {
           <el-menu-item index="/rfqs">询价单</el-menu-item>
           <el-menu-item index="/orders">采购订单</el-menu-item>
         </el-menu>
-        <div class="layout__group">M2 主数据</div>
-        <el-menu :default-active="route.path" router class="layout__menu">
-          <el-menu-item index="/materials">物料主数据</el-menu-item>
-          <el-menu-item index="/suppliers">供应商管理</el-menu-item>
-        </el-menu>
-        <div class="layout__group">系统管理</div>
-        <el-menu :default-active="route.path" router class="layout__menu">
-          <el-menu-item index="/audit-logs">审计日志</el-menu-item>
-        </el-menu>
+        <template
+          v-if="can('md:material:view') || can('md:supplier:view')"
+        >
+          <div class="layout__group">M2 主数据</div>
+          <el-menu :default-active="route.path" router class="layout__menu">
+            <el-menu-item
+              v-if="can('md:material:view')"
+              index="/materials"
+            >
+              物料主数据
+            </el-menu-item>
+            <el-menu-item
+              v-if="can('md:supplier:view')"
+              index="/suppliers"
+            >
+              供应商管理
+            </el-menu-item>
+          </el-menu>
+        </template>
+        <template v-if="can('sys:audit:view')">
+          <div class="layout__group">系统管理</div>
+          <el-menu :default-active="route.path" router class="layout__menu">
+            <el-menu-item
+              v-if="can('sys:audit:view')"
+              index="/audit-logs"
+            >
+              审计日志
+            </el-menu-item>
+          </el-menu>
+        </template>
       </template>
       <template v-if="isSupplier">
         <div class="layout__group">我的业务</div>
