@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   fetchRfq,
@@ -57,7 +57,38 @@ const deliveryDays = ref('')
 const loading = ref(false)
 const saving = ref(false)
 
-const isReadonly = computed(() => rfq.value?.status !== 'QUOTING')
+const now = ref(Date.now())
+let nowTimer: ReturnType<typeof setInterval> | null = null
+
+function clearNowTimer() {
+  if (nowTimer !== null) {
+    clearInterval(nowTimer)
+    nowTimer = null
+  }
+}
+
+function startNowTimer() {
+  clearNowTimer()
+  now.value = Date.now()
+  nowTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 30_000)
+}
+
+const isExpired = computed(() => {
+  const deadline = rfq.value?.deadline
+  if (!deadline) return false
+  const timestamp = new Date(deadline).getTime()
+  return !Number.isNaN(timestamp) && timestamp <= now.value
+})
+
+const isExpiredAlert = computed(
+  () => rfq.value?.status === 'QUOTING' && isExpired.value,
+)
+
+const isReadonly = computed(
+  () => rfq.value?.status !== 'QUOTING' || isExpired.value,
+)
 
 function trimDecimal(value: string): string {
   if (!value.includes('.')) return value
@@ -252,6 +283,7 @@ async function handleSubmit() {
 
 function handleVisibleChange(value: boolean) {
   if (saving.value && !value) return
+  if (!value) clearNowTimer()
   emit('update:visible', value)
 }
 
@@ -267,11 +299,15 @@ watch(
   () => [props.visible, props.rfqId] as const,
   ([visible, rfqId]) => {
     if (visible && rfqId) {
+      startNowTimer()
       void loadDetail()
+    } else {
+      clearNowTimer()
     }
   },
   { immediate: true },
 )
+onUnmounted(clearNowTimer)
 </script>
 
 <template>
@@ -318,9 +354,13 @@ watch(
       <el-alert
         v-if="rfq && isReadonly"
         class="quote-alert"
-        type="info"
+        :type="isExpiredAlert ? 'warning' : 'info'"
         :closable="false"
-        title="当前状态不可报价"
+        :title="
+          isExpiredAlert
+            ? '已过报价截止时间，不能再提交或修改'
+            : '当前状态不可报价'
+        "
       />
 
       <el-table :data="rows" row-key="key" border size="small" style="width: 100%">

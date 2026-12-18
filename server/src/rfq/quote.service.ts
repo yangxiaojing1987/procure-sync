@@ -108,7 +108,8 @@ export class QuoteService {
   /**
    * 录入或覆盖某家供应商的报价。
    * 校验顺序：a 询价单存在 → b 状态 QUOTING（若已锁定则优先 DATA4011）→
-   * c 供应商在受邀范围 → d 明细属于该询价单 → e 报价未锁定 → f 覆盖全部询价明细。
+   * c 截止时间 → d 供应商在受邀范围 → e 明细属于该询价单 →
+   * f 报价未锁定 → g 覆盖全部询价明细。
    */
   async submitQuote(
     id: string,
@@ -132,7 +133,7 @@ export class QuoteService {
     // a. 询价单不存在
     const rfq = await this.prisma.rfq.findFirst({
       where: { id: rfqId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, deadline: true },
     });
     if (!rfq) {
       throw new BusinessException(
@@ -161,7 +162,7 @@ export class QuoteService {
       where: { rfq_id: rfqId, supplier_id: supplierId },
     });
 
-    // b/e：询价单非 QUOTING 时默认 DATA4002；
+    // b/f：询价单非 QUOTING 时默认 DATA4002；
     // 若该供应商已有被锁定的报价（定标/作废后）则返回 DATA4011
     if (rfq.status !== 'QUOTING') {
       if (existing && existing.status !== 'SUBMITTED') {
@@ -174,7 +175,16 @@ export class QuoteService {
       throw this.stateError(rfq.status, '报价');
     }
 
-    // c. 供应商必须在该询价单受邀范围内
+    // c. 没有定时任务把过期单置 CLOSED，所以这里必须自己比一次时间；供应商账号和内部员工代录走同一个入口，一视同仁
+    if (rfq.deadline.getTime() <= Date.now()) {
+      throw new BusinessException(
+        'DATA4014',
+        '报价已截止',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // d. 供应商必须在该询价单受邀范围内
     const invited = await this.prisma.rfq_supplier.findFirst({
       where: { rfq_id: rfqId, supplier_id: supplierId },
       select: { id: true },
@@ -187,7 +197,7 @@ export class QuoteService {
       );
     }
 
-    // d. 报价明细必须都属于该询价单（且不能重复）
+    // e. 报价明细必须都属于该询价单（且不能重复）
     const rfqItems = await this.prisma.rfq_item.findMany({
       where: { rfq_id: rfqId },
       select: { id: true },
@@ -215,7 +225,7 @@ export class QuoteService {
       }
     }
 
-    // e. 已存在报价且状态不是 SUBMITTED（已定标或已作废）不能再改
+    // f. 已存在报价且状态不是 SUBMITTED（已定标或已作废）不能再改
     if (existing && existing.status !== 'SUBMITTED') {
       throw new BusinessException(
         'DATA4011',
@@ -224,7 +234,7 @@ export class QuoteService {
       );
     }
 
-    // f. 必须覆盖该询价单的全部 rfq_item
+    // g. 必须覆盖该询价单的全部 rfq_item
     for (const rfqItem of rfqItems) {
       if (!submittedIdSet.has(rfqItem.id.toString())) {
         throw new BusinessException(
