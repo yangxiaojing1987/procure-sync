@@ -459,12 +459,15 @@ insert into sys_role (code, name, scope_type, remark) values
 insert into sys_permission (code, name, module) values
  ('auth:login','登录','M1'), ('auth:password','修改密码','M1'),
  ('sys:user:manage','用户管理','M1'), ('sys:role:manage','角色配置','M1'), ('sys:data:scope','数据范围','M1'),
+ ('sys:audit:view','审计日志查看','M1'),
  ('md:material:view','物料查看','M2'), ('md:material:create','物料新建','M2'),
  ('md:material:alias','别名维护','M2'), ('md:material:merge','物料合并','M2'),
+ ('md:supplier:view','供应商查看','M2'),
  ('md:supplier:create','供应商建档','M2'), ('md:supplier:status','供应商准入','M2'), ('md:price:view','价格库查看','M2'),
  ('pd:demand:create','需求单创建','M3'), ('pd:demand:submit','需求单提交','M3'),
  ('pd:demand:withdraw','需求单撤回','M3'), ('pd:demand:toRfq','需求单转询价','M3'),
- ('rfq:create','创建询价','M4'), ('rfq:quote:write','报价录入','M4'), ('rfq:compare','比价查看','M4'),
+ ('rfq:create','创建询价','M4'), ('rfq:quote:view','报价查询','M4'), ('rfq:quote:write','报价录入','M4'),
+ ('rfq:compare','比价查看','M4'),
  ('rfq:award','定标','M4'), ('rfq:void','废标','M4'),
  ('po:create','生成订单','M5'), ('po:update','订单变更','M5'), ('po:close','订单关闭','M5'), ('po:export','订单导出','M5'),
  ('wm:receipt:create','收货登记','M6'), ('wm:receipt:tolerance','超容差确认','M6'),
@@ -478,37 +481,39 @@ select r.id, p.id from sys_role r, sys_permission p where r.code = 'ADMIN';
 
 insert into sys_role_permission (role_id, permission_id)
 select r.id, p.id from sys_role r join sys_permission p on p.code in
- ('auth:login','auth:password','md:material:view','md:supplier:create','md:price:view',
+ ('auth:login','auth:password','md:material:view','md:supplier:view','md:supplier:create','md:price:view',
   'pd:demand:create','pd:demand:submit','pd:demand:withdraw','pd:demand:toRfq',
-  'rfq:create','rfq:quote:write','rfq:compare','po:create','po:update','po:export',
+  'rfq:create','rfq:quote:view','rfq:quote:write','rfq:compare','po:create','po:update','po:export',
   'ap:history:view','rpt:amount')
 where r.code = 'BUYER';
 
 insert into sys_role_permission (role_id, permission_id)
 select r.id, p.id from sys_role r join sys_permission p on p.code in
  ('auth:login','auth:password','rfq:award','rfq:void','po:close','po:update',
-  'md:supplier:status','wm:receipt:tolerance','ap:task:view','ap:task:handle','ap:history:view',
+  'md:supplier:view','md:supplier:status','wm:receipt:tolerance','ap:task:view','ap:task:handle','ap:history:view',
+  'rfq:quote:view','rfq:compare',
   'rpt:amount','rpt:supplier','rpt:export','md:price:view')
 where r.code = 'MANAGER';
 
 insert into sys_role_permission (role_id, permission_id)
 select r.id, p.id from sys_role r join sys_permission p on p.code in
- ('auth:login','auth:password','ap:task:view','ap:task:handle','ap:history:view','rpt:amount')
+ ('auth:login','auth:password','ap:task:view','ap:task:handle','ap:history:view','rpt:amount',
+  'md:supplier:view','sys:audit:view','rfq:quote:view','rfq:compare')
 where r.code = 'GM';
 
 insert into sys_role_permission (role_id, permission_id)
 select r.id, p.id from sys_role r join sys_permission p on p.code in
- ('auth:login','auth:password','wm:receipt:create','wm:return','ap:history:view')
+ ('auth:login','auth:password','wm:receipt:create','wm:return','ap:history:view','md:supplier:view')
 where r.code = 'WH';
 
 insert into sys_role_permission (role_id, permission_id)
 select r.id, p.id from sys_role r join sys_permission p on p.code in
- ('auth:login','auth:password','qc:inspect','ap:history:view')
+ ('auth:login','auth:password','qc:inspect','ap:history:view','md:supplier:view')
 where r.code = 'QC';
 
 insert into sys_role_permission (role_id, permission_id)
 select r.id, p.id from sys_role r join sys_permission p on p.code in
- ('auth:login','auth:password','rfq:quote:write')
+ ('auth:login','auth:password','rfq:quote:view','rfq:quote:write')
 where r.code = 'SUPPLIER';
 
 -- 用户（口令统一 123456）

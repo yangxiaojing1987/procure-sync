@@ -41,6 +41,7 @@ export class SupplierController {
       '按状态精确筛选。银行账号只返回脱敏值。已软删除的供应商不会出现在结果里。',
   })
   @ApiOkResponse({ description: '分页结果', type: PaginatedSupplierDto })
+  @RequirePermission('md:supplier:view')
   findAll(@Query() query: QuerySupplierDto): Promise<PaginatedSupplierDto> {
     return this.supplierService.findAll(query);
   }

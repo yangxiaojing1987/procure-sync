@@ -490,6 +490,7 @@ export class QuoteService {
       operator.id,
       operator.deptName ?? null,
     );
+    // 守卫已在入口拦下供应商，此分支保留作防御，正常不可达
     // 比价矩阵是采购内部视图，供应商一律按不存在处理（404，不用 403 暴露存在性）
     if (access.supplierId != null) {
       throw new BusinessException(

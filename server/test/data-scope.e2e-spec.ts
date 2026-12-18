@@ -467,7 +467,7 @@ describe('数据范围（e2e）', () => {
     expect(res.body.id).toBe(first.id);
   });
 
-  it('supplier01 请求自己询价单的比价矩阵返回 404 DATA4001', async () => {
+  it('supplier01 请求自己询价单的比价矩阵因缺少 rfq:compare 被守卫拦成 403 DATA1004', async () => {
     const supplierList = await fetchRfqList('supplier01');
     const first = supplierList.items[0];
     if (!first) {
@@ -480,8 +480,8 @@ describe('数据范围（e2e）', () => {
       .get(`/api/rfqs/${first.id}/compare`)
       .set('Authorization', authHeader('supplier01'));
 
-    expect(res.status).toBe(404);
-    expect(res.body.code).toBe('DATA4001');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
   });
 
   it('supplier01 请求任意需求单详情返回 404 DATA3001', async () => {
@@ -561,5 +561,49 @@ describe('数据范围（e2e）', () => {
     const adminDetail = adminRes.body as RfqDetailBody;
     expect(Array.isArray(adminDetail.suppliers)).toBe(true);
     expect(adminDetail.suppliers.length).toBeGreaterThan(1);
+  });
+
+  it('supplier01 请求供应商列表因缺少 md:supplier:view 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .get('/api/suppliers')
+      .set('Authorization', authHeader('supplier01'));
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
+
+  it('supplier01 请求审计日志因缺少 sys:audit:view 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .get('/api/audit-logs')
+      .set('Authorization', authHeader('supplier01'));
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
+
+  it('wh01 请求审计日志因缺少 sys:audit:view 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .get('/api/audit-logs')
+      .set('Authorization', authHeader('wh01'));
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
+
+  it('manager01 请求自己列表第一张询价单的比价矩阵返回 200 且含 suppliers 数组', async () => {
+    const rfqList = await fetchRfqList('manager01');
+    const first = rfqList.items[0];
+    if (!first) {
+      expect.fail(
+        '演示数据不满足前置条件：manager01 列表为空，请先按 02 文档重新 seed',
+      );
+    }
+
+    const res = await http()
+      .get(`/api/rfqs/${first.id}/compare`)
+      .set('Authorization', authHeader('manager01'));
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.suppliers)).toBe(true);
   });
 });

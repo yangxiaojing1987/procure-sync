@@ -1,5 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { RequirePermission } from '../auth/permission.decorator.js';
 import { AuditService } from './audit.service.js';
 import { PaginatedAuditLogDto } from './dto/audit-log-list.dto.js';
 import { QueryAuditLogDto } from './dto/query-audit-log.dto.js';
@@ -17,6 +18,7 @@ export class AuditController {
       '操作人、操作人姓名关键字与日期范围筛选。',
   })
   @ApiOkResponse({ description: '分页结果', type: PaginatedAuditLogDto })
+  @RequirePermission('sys:audit:view')
   findAll(@Query() query: QueryAuditLogDto): Promise<PaginatedAuditLogDto> {
     return this.auditService.findAll(query);
   }

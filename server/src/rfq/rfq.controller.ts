@@ -155,6 +155,7 @@ export class RfqController {
     example: false,
   })
   @ApiOkResponse({ description: '报价列表', type: QuoteListDto })
+  @RequirePermission('rfq:quote:view')
   findQuotes(
     @Param('id') id: string,
     @Query('includeAll') includeAll: string | undefined,
@@ -176,6 +177,7 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '比价结果', type: RfqCompareDto })
+  @RequirePermission('rfq:compare')
   compare(
     @Param('id') id: string,
     @CurrentUser() user: RequestUser,
