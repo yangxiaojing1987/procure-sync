@@ -142,7 +142,7 @@ export class QuoteService {
       );
     }
 
-    // 供应商账号只能对自己被邀请的询价单报价
+    // 供应商账号只能看到自己被邀请的询价单，未被邀请与「不存在」返回同一个 404 DATA4001，避免用单号探测存在性。
     if (access.supplierId != null) {
       const invited = await this.prisma.rfq_supplier.findFirst({
         where: { rfq_id: rfqId, supplier_id: access.supplierId },
@@ -150,9 +150,9 @@ export class QuoteService {
       });
       if (!invited) {
         throw new BusinessException(
-          'DATA1004',
-          '无权对该询价单报价',
-          HttpStatus.FORBIDDEN,
+          'DATA4001',
+          '询价单不存在',
+          HttpStatus.NOT_FOUND,
         );
       }
     }
