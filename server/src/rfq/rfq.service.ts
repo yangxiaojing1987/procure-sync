@@ -444,7 +444,7 @@ export class RfqService {
 
     const current = await this.prisma.rfq.findFirst({
       where: { id: rfqId },
-      select: { id: true, status: true, created_by: true },
+      select: { id: true, status: true, created_by: true, deadline: true },
     });
     if (!current) {
       throw new BusinessException(
@@ -461,6 +461,13 @@ export class RfqService {
         'DATA4008',
         '无权操作该询价单',
         HttpStatus.FORBIDDEN,
+      );
+    }
+    if (current.deadline.getTime() <= Date.now()) {
+      throw new BusinessException(
+        'DATA4007',
+        '截止时间已过，请先修改截止时间',
+        HttpStatus.BAD_REQUEST,
       );
     }
 

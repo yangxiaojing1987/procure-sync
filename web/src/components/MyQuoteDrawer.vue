@@ -82,9 +82,16 @@ const isExpired = computed(() => {
   return !Number.isNaN(timestamp) && timestamp <= now.value
 })
 
-const isExpiredAlert = computed(
-  () => rfq.value?.status === 'QUOTING' && isExpired.value,
-)
+const expiredAlert = computed<string | null>(() => {
+  if (!isExpired.value) return null
+  if (rfq.value?.status === 'QUOTING') {
+    return '已过报价截止时间，不能再提交或修改'
+  }
+  if (rfq.value?.status === 'CLOSED') {
+    return '已过报价截止时间，该询价单已关闭'
+  }
+  return null
+})
 
 const isReadonly = computed(
   () => rfq.value?.status !== 'QUOTING' || isExpired.value,
@@ -354,13 +361,9 @@ onUnmounted(clearNowTimer)
       <el-alert
         v-if="rfq && isReadonly"
         class="quote-alert"
-        :type="isExpiredAlert ? 'warning' : 'info'"
+        :type="expiredAlert ? 'warning' : 'info'"
         :closable="false"
-        :title="
-          isExpiredAlert
-            ? '已过报价截止时间，不能再提交或修改'
-            : '当前状态不可报价'
-        "
+        :title="expiredAlert ?? '当前状态不可报价'"
       />
 
       <el-table :data="rows" row-key="key" border size="small" style="width: 100%">
