@@ -8,6 +8,7 @@ import RfqCompare from '../views/RfqCompare.vue'
 import RfqList from '../views/RfqList.vue'
 import SupplierList from '../views/SupplierList.vue'
 import { getToken, getUser } from '../utils/auth'
+import { can } from '../utils/permission'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -21,7 +22,11 @@ const router = createRouter({
     {
       path: '/',
       component: DefaultLayout,
-      redirect: () => (getUser()?.supplierId ? '/my-rfqs' : '/materials'),
+      redirect: () => {
+        if (getUser()?.supplierId) return '/my-rfqs'
+        if (can('md:material:view')) return '/materials'
+        return '/demands'
+      },
       children: [
         {
           path: 'demands',
@@ -51,25 +56,25 @@ const router = createRouter({
           path: 'rfqs/:id/compare',
           name: 'rfqCompare',
           component: RfqCompare,
-          meta: { title: '比价' },
+          meta: { title: '比价', permission: 'rfq:compare' },
         },
         {
           path: 'materials',
           name: 'materials',
           component: MaterialList,
-          meta: { title: '物料主数据' },
+          meta: { title: '物料主数据', permission: 'md:material:view' },
         },
         {
           path: 'suppliers',
           name: 'suppliers',
           component: SupplierList,
-          meta: { title: '供应商管理' },
+          meta: { title: '供应商管理', permission: 'md:supplier:view' },
         },
         {
           path: 'audit-logs',
           name: 'auditLogs',
           component: AuditLogList,
-          meta: { title: '审计日志' },
+          meta: { title: '审计日志', permission: 'sys:audit:view' },
         },
       ],
     },
@@ -90,7 +95,15 @@ router.beforeEach((to) => {
     return '/my-rfqs'
   }
   if (!isSupplier && to.meta.supplierOnly === true) {
-    return '/materials'
+    return '/'
+  }
+  const permission = to.meta.permission
+  if (
+    typeof permission === 'string' &&
+    permission.length > 0 &&
+    !can(permission)
+  ) {
+    return '/'
   }
   return true
 })
