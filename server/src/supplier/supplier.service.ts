@@ -160,7 +160,7 @@ export class SupplierService {
               taxNo: row.tax_no,
               contactName: row.contact_name,
               contactPhone: row.contact_phone,
-              bankAccount: row.bank_account ?? null,
+              bankAccount: this.maskBankAccount(row.bank_account),
               qualificationExpire: row.qualification_expire
                 ? row.qualification_expire.toISOString()
                 : null,
@@ -282,8 +282,8 @@ export class SupplierService {
       afterData.contactPhone = data.contact_phone as string | null;
     }
     if (data.bank_account !== undefined) {
-      beforeData.bankAccount = current.bank_account;
-      afterData.bankAccount = data.bank_account as string | null;
+      beforeData.bankAccount = this.maskBankAccount(current.bank_account);
+      afterData.bankAccount = this.maskBankAccount(data.bank_account as string | null);
     }
     if (data.qualification_expire !== undefined) {
       beforeData.qualificationExpire = current.qualification_expire
