@@ -55,8 +55,14 @@ export class SupplierController {
   })
   @ApiCreatedResponse({ description: '新建成功', type: SupplierItemDto })
   @RequirePermission('md:supplier:create')
-  create(@Body() dto: CreateSupplierDto): Promise<SupplierItemDto> {
-    return this.supplierService.create(dto);
+  create(
+    @Body() dto: CreateSupplierDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<SupplierItemDto> {
+    return this.supplierService.create(dto, {
+      id: user.id,
+      name: user.displayName,
+    });
   }
 
   @Put(':id')
@@ -72,8 +78,12 @@ export class SupplierController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateSupplierDto,
+    @CurrentUser() user: RequestUser,
   ): Promise<SupplierItemDto> {
-    return this.supplierService.update(id, dto);
+    return this.supplierService.update(id, dto, {
+      id: user.id,
+      name: user.displayName,
+    });
   }
 
   @Patch(':id/status')

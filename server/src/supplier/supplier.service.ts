@@ -87,7 +87,11 @@ export class SupplierService {
    * 编码由 doc_sequence 发号：UPDATE ... RETURNING 自带行锁，
    * 取号与插入放在同一个事务里，避免并发重号。
    */
-  async create(dto: CreateSupplierDto): Promise<SupplierItemDto> {
+  async create(
+    dto: CreateSupplierDto,
+    operator: { id: string; name: string },
+  ): Promise<SupplierItemDto> {
+    const operatorId = this.toId(operator.id);
     const taxNo = this.validateTaxNo(dto.taxNo);
     const qualificationExpire = this.parseQualificationExpire(
       dto.qualificationExpire,
@@ -130,7 +134,7 @@ export class SupplierService {
         const { prefix, current_no } = sequence[0];
         const code = `${prefix}${String(current_no).padStart(3, '0')}`;
 
-        return tx.supplier.create({
+        const row = await tx.supplier.create({
           data: {
             code,
             name: dto.name,
@@ -142,6 +146,32 @@ export class SupplierService {
             status: dto.status ?? 1,
           },
         });
+
+        await tx.audit_log.create({
+          data: {
+            biz_type: 'supplier',
+            biz_id: row.id,
+            action: 'CREATE',
+            operator_id: operatorId,
+            operator_name: operator.name,
+            after_data: {
+              code: row.code,
+              name: row.name,
+              taxNo: row.tax_no,
+              contactName: row.contact_name,
+              contactPhone: row.contact_phone,
+              bankAccount: row.bank_account ?? null,
+              qualificationExpire: row.qualification_expire
+                ? row.qualification_expire.toISOString()
+                : null,
+              status: row.status,
+            },
+            prev_hash: null,
+            hash: null,
+          },
+        });
+
+        return row;
       });
       return this.toItem(created as SupplierRow);
     } catch (error) {
@@ -157,8 +187,13 @@ export class SupplierService {
    * code 忽略（不可改）；bankAccount 不传或传空串时保持原值不变；
    * 其余字段传了才更新。
    */
-  async update(id: string, dto: UpdateSupplierDto): Promise<SupplierItemDto> {
+  async update(
+    id: string,
+    dto: UpdateSupplierDto,
+    operator: { id: string; name: string },
+  ): Promise<SupplierItemDto> {
     const supplierId = this.toId(id);
+    const operatorId = this.toId(operator.id);
 
     const current = await this.prisma.supplier.findFirst({
       where: { id: supplierId, deleted_at: null },
@@ -227,10 +262,59 @@ export class SupplierService {
       return this.toItem(current as SupplierRow);
     }
 
+    const beforeData: Record<string, string | number | null> = {};
+    const afterData: Record<string, string | number | null> = {};
+
+    if (data.name !== undefined) {
+      beforeData.name = current.name;
+      afterData.name = data.name as string;
+    }
+    if (data.tax_no !== undefined) {
+      beforeData.taxNo = current.tax_no;
+      afterData.taxNo = data.tax_no as string | null;
+    }
+    if (data.contact_name !== undefined) {
+      beforeData.contactName = current.contact_name;
+      afterData.contactName = data.contact_name as string | null;
+    }
+    if (data.contact_phone !== undefined) {
+      beforeData.contactPhone = current.contact_phone;
+      afterData.contactPhone = data.contact_phone as string | null;
+    }
+    if (data.bank_account !== undefined) {
+      beforeData.bankAccount = current.bank_account;
+      afterData.bankAccount = data.bank_account as string | null;
+    }
+    if (data.qualification_expire !== undefined) {
+      beforeData.qualificationExpire = current.qualification_expire
+        ? current.qualification_expire.toISOString()
+        : null;
+      afterData.qualificationExpire =
+        data.qualification_expire instanceof Date
+          ? data.qualification_expire.toISOString()
+          : null;
+    }
+
     try {
-      const updated = await this.prisma.supplier.update({
-        where: { id: supplierId },
-        data,
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.supplier.update({
+          where: { id: supplierId },
+          data,
+        });
+        await tx.audit_log.create({
+          data: {
+            biz_type: 'supplier',
+            biz_id: supplierId,
+            action: 'UPDATE',
+            operator_id: operatorId,
+            operator_name: operator.name,
+            before_data: beforeData,
+            after_data: afterData,
+            prev_hash: null,
+            hash: null,
+          },
+        });
+        return row;
       });
       return this.toItem(updated as SupplierRow);
     } catch (error) {
