@@ -28,8 +28,8 @@ function makeRole(scopeType: string, codes: string[] = []): RoleFixture {
 }
 
 /** 用户行工厂：显式带全 sys_user_role → sys_role → sys_role_permission 三层 */
-function makeUserRow(roles: RoleFixture[] = []) {
-  return { sys_user_role: roles };
+function makeUserRow(roles: RoleFixture[] = [], supplierId: bigint | null = null) {
+  return { supplier_id: supplierId, sys_user_role: roles };
 }
 
 function createFakePrisma() {
@@ -44,6 +44,7 @@ function makeContext(
     deptName?: string | null;
     scopeType?: 'ALL' | 'DEPT' | 'SELF';
     permissions?: Set<string>;
+    supplierId?: bigint | null;
     canSeeAllDocs?: boolean;
   } = {},
 ): AccessContext {
@@ -52,6 +53,7 @@ function makeContext(
     deptName: '采购部',
     scopeType: 'DEPT',
     permissions: new Set(['md:material:view']),
+    supplierId: null,
     canSeeAllDocs: false,
     ...overrides,
   };
@@ -71,6 +73,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '信息部',
       scopeType: 'ALL',
       permissions: new Set(['auth:login', 'md:material:create']),
+      supplierId: null,
       canSeeAllDocs: true,
     });
   });
@@ -88,6 +91,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '采购部',
       scopeType: 'DEPT',
       permissions: new Set(['md:material:view', 'pd:demand:create']),
+      supplierId: null,
       canSeeAllDocs: false,
     });
   });
@@ -105,6 +109,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '采购部',
       scopeType: 'DEPT',
       permissions: new Set(['rfq:create']),
+      supplierId: null,
       canSeeAllDocs: true,
     });
   });
@@ -154,6 +159,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '信息部',
       scopeType: 'ALL',
       permissions: new Set(['md:material:view', 'auth:login']),
+      supplierId: null,
       canSeeAllDocs: true,
     });
   });
@@ -174,6 +180,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '采购部',
       scopeType: 'DEPT',
       permissions: new Set(['auth:login', 'md:material:view']),
+      supplierId: null,
       canSeeAllDocs: false,
     });
   });
@@ -194,6 +201,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '信息部',
       scopeType: 'ALL',
       permissions: new Set(['auth:login', 'md:material:view']),
+      supplierId: null,
       canSeeAllDocs: true,
     });
   });
@@ -209,6 +217,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '仓储部',
       scopeType: 'SELF',
       permissions: new Set(),
+      supplierId: null,
       canSeeAllDocs: false,
     });
     expect(findUnique).toHaveBeenCalledWith(
@@ -248,6 +257,7 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '采购部',
       scopeType: 'SELF',
       permissions: new Set(),
+      supplierId: null,
       canSeeAllDocs: false,
     });
   });
@@ -263,6 +273,37 @@ describe('loadAccessContext 的数据范围判定', () => {
       deptName: '质检部',
       scopeType: 'SELF',
       permissions: new Set(),
+      supplierId: null,
+      canSeeAllDocs: false,
+    });
+  });
+
+  it('用户绑定了 supplier_id 时 supplierId 返回对应 bigint', async () => {
+    const { prisma, findUnique } = createFakePrisma();
+    findUnique.mockResolvedValue(
+      makeUserRow([makeRole('SELF', ['auth:login'])], 5n),
+    );
+
+    const ctx = await loadAccessContext(prisma, '13', null);
+
+    expect(typeof ctx.supplierId).toBe('bigint');
+    expect(ctx.supplierId).toBe(5n);
+    expect(ctx.deptName).toBeNull();
+  });
+
+  it('用户未绑定供应商（supplier_id 为 null）时 supplierId 返回 null', async () => {
+    const { prisma, findUnique } = createFakePrisma();
+    findUnique.mockResolvedValue(makeUserRow([makeRole('DEPT')], null));
+
+    const ctx = await loadAccessContext(prisma, '14', '采购部');
+
+    expect(ctx.supplierId).toBeNull();
+    expect(ctx).toEqual({
+      userId: 14n,
+      deptName: '采购部',
+      scopeType: 'DEPT',
+      permissions: new Set(),
+      supplierId: null,
       canSeeAllDocs: false,
     });
   });
@@ -372,16 +413,30 @@ describe('buildDemandScopeWhere / buildRfqScopeWhere / buildOrderScopeWhere 的�
     });
   });
 
-  it('SELF 角色当前与 DEPT 行为相同（已知限制，见 06 第 2.4 节）', () => {
+  it('供应商账号的询价单范围只看被邀请且已发布（QUOTING/CLOSED/AWARDED）的单', () => {
     const ctx = makeContext({
       scopeType: 'SELF',
       canSeeAllDocs: false,
-      deptName: '采购部',
+      deptName: null,
+      supplierId: 2n,
     });
 
-    expect(buildDemandScopeWhere(ctx)).toEqual({
-      OR: [{ requester_id: 2n }, { dept_name: '采购部' }],
+    expect(buildRfqScopeWhere(ctx)).toEqual({
+      rfq_supplier: { some: { supplier_id: 2n } },
+      status: { in: ['QUOTING', 'CLOSED', 'AWARDED'] },
     });
+  });
+
+  it('供应商账号的需求单与订单范围返回显式空集 { id: { lt: 0n } }', () => {
+    const ctx = makeContext({
+      scopeType: 'SELF',
+      canSeeAllDocs: false,
+      deptName: null,
+      supplierId: 2n,
+    });
+
+    expect(buildDemandScopeWhere(ctx)).toEqual({ id: { lt: 0n } });
+    expect(buildOrderScopeWhere(ctx)).toEqual({ id: { lt: 0n } });
   });
 
   it('需求单范围同一 ctx 连续调用返回不同对象引用', () => {

@@ -4,13 +4,22 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 
-type Username = 'admin' | 'buyer01' | 'manager01' | 'gm01' | 'wh01' | 'qc01';
+type Username =
+  | 'admin'
+  | 'buyer01'
+  | 'manager01'
+  | 'gm01'
+  | 'wh01'
+  | 'qc01'
+  | 'supplier01';
 
 interface LoginUser {
   id: string;
   username: string;
   displayName: string;
   deptName: string | null;
+  supplierId: string | null;
+  supplierName: string | null;
   roles: string[];
   permissions: string[];
 }
@@ -52,6 +61,19 @@ interface RfqListBody {
   pageSize: number;
 }
 
+interface RfqSupplierItem {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  supplierCode: string;
+}
+
+interface RfqDetailBody {
+  id: string;
+  supplierCount: number;
+  suppliers: RfqSupplierItem[];
+}
+
 interface OrderItem {
   id: string;
   orderNo: string;
@@ -75,6 +97,7 @@ const USERNAMES: Username[] = [
   'gm01',
   'wh01',
   'qc01',
+  'supplier01',
 ];
 
 describe('数据范围（e2e）', () => {
@@ -105,6 +128,18 @@ describe('数据范围（e2e）', () => {
       .set('Authorization', authHeader(username));
     expect(res.status).toBe(200);
     return res.body as DemandListBody;
+  }
+
+  async function fetchRfqList(
+    username: Username,
+    query: Record<string, string | number> = {},
+  ): Promise<RfqListBody> {
+    const res = await http()
+      .get('/api/rfqs')
+      .query({ pageSize: 100, ...query })
+      .set('Authorization', authHeader(username));
+    expect(res.status).toBe(200);
+    return res.body as RfqListBody;
   }
 
   beforeAll(async () => {
@@ -393,5 +428,138 @@ describe('数据范围（e2e）', () => {
 
     expect(res.status).toBe(401);
     expect(res.body.code).toBe('DATA1001');
+  });
+
+  /**
+   * 供应商侧数据范围（supplier01 绑定 SUP-002）：
+   * - 只看到被邀请且已发布（QUOTING/CLOSED/AWARDED）的询价单；
+   * - 看不到需求单、订单、比价矩阵；报价列表只能看到自己的报价。
+   * 当前库里 SUP-002 被全部 5 张已发布询价单邀请，没有「未受邀」的反例；
+   * submitQuote 未受邀返回 403 DATA1004 的分支由单测覆盖，
+   * 本文件不造数据、不硬编码任何 id。
+   */
+  it('supplier01 的询价列表非空且是 admin 列表的子集', async () => {
+    const adminList = await fetchRfqList('admin');
+    const supplierList = await fetchRfqList('supplier01');
+    const adminIds = new Set(adminList.items.map((item) => item.id));
+
+    expect(supplierList.total).toBeGreaterThan(0);
+    expect(supplierList.items.length).toBeGreaterThan(0);
+    for (const item of supplierList.items) {
+      expect(adminIds.has(item.id)).toBe(true);
+    }
+  });
+
+  it('supplier01 打开自己列表里第一张询价单详情返回 200', async () => {
+    const supplierList = await fetchRfqList('supplier01');
+    const first = supplierList.items[0];
+    if (!first) {
+      expect.fail(
+        '演示数据不满足前置条件：supplier01 列表为空，请先按 02 文档重新 seed',
+      );
+    }
+
+    const res = await http()
+      .get(`/api/rfqs/${first.id}`)
+      .set('Authorization', authHeader('supplier01'));
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(first.id);
+  });
+
+  it('supplier01 请求自己询价单的比价矩阵返回 404 DATA4001', async () => {
+    const supplierList = await fetchRfqList('supplier01');
+    const first = supplierList.items[0];
+    if (!first) {
+      expect.fail(
+        '演示数据不满足前置条件：supplier01 列表为空，请先按 02 文档重新 seed',
+      );
+    }
+
+    const res = await http()
+      .get(`/api/rfqs/${first.id}/compare`)
+      .set('Authorization', authHeader('supplier01'));
+
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('DATA4001');
+  });
+
+  it('supplier01 请求任意需求单详情返回 404 DATA3001', async () => {
+    const adminDemands = await fetchDemandList('admin', { pageSize: 1 });
+    const target = adminDemands.items[0];
+    if (!target) {
+      expect.fail(
+        '演示数据不满足前置条件：admin 列表里找不到需求单，请先按 02 文档重新 seed',
+      );
+    }
+
+    const res = await http()
+      .get(`/api/demands/${target.id}`)
+      .set('Authorization', authHeader('supplier01'));
+
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('DATA3001');
+  });
+
+  it('supplier01 在报价列表里只能看到自己的报价', async () => {
+    const supplierList = await fetchRfqList('supplier01');
+    const first = supplierList.items[0];
+    if (!first) {
+      expect.fail(
+        '演示数据不满足前置条件：supplier01 列表为空，请先按 02 文档重新 seed',
+      );
+    }
+    const supplierId = users.supplier01.supplierId;
+    expect(supplierId).not.toBeNull();
+
+    const supplierRes = await http()
+      .get(`/api/rfqs/${first.id}/quotes`)
+      .set('Authorization', authHeader('supplier01'));
+    expect(supplierRes.status).toBe(200);
+    const supplierItems = supplierRes.body.items as Array<{
+      supplierId: string;
+    }>;
+    expect(Array.isArray(supplierItems)).toBe(true);
+    expect(supplierItems.length).toBeGreaterThan(0);
+    for (const item of supplierItems) {
+      expect(item.supplierId).toBe(supplierId);
+    }
+
+    const adminRes = await http()
+      .get(`/api/rfqs/${first.id}/quotes`)
+      .set('Authorization', authHeader('admin'));
+    expect(adminRes.status).toBe(200);
+    const adminItems = adminRes.body.items as Array<{ supplierId: string }>;
+    expect(adminItems.length).toBeGreaterThanOrEqual(supplierItems.length);
+  });
+
+  it('supplier01 的询价单详情只保留自己的受邀信息，admin 仍看到完整名单', async () => {
+    const supplierList = await fetchRfqList('supplier01');
+    const first = supplierList.items[0];
+    if (!first) {
+      expect.fail(
+        '演示数据不满足前置条件：supplier01 列表为空，请先按 02 文档重新 seed',
+      );
+    }
+    const supplierId = users.supplier01.supplierId;
+    expect(supplierId).not.toBeNull();
+
+    const supplierRes = await http()
+      .get(`/api/rfqs/${first.id}`)
+      .set('Authorization', authHeader('supplier01'));
+    expect(supplierRes.status).toBe(200);
+    const supplierDetail = supplierRes.body as RfqDetailBody;
+    expect(Array.isArray(supplierDetail.suppliers)).toBe(true);
+    expect(supplierDetail.suppliers).toHaveLength(1);
+    expect(supplierDetail.suppliers[0].supplierId).toBe(supplierId);
+    expect(supplierDetail.supplierCount).toBe(1);
+
+    const adminRes = await http()
+      .get(`/api/rfqs/${first.id}`)
+      .set('Authorization', authHeader('admin'));
+    expect(adminRes.status).toBe(200);
+    const adminDetail = adminRes.body as RfqDetailBody;
+    expect(Array.isArray(adminDetail.suppliers)).toBe(true);
+    expect(adminDetail.suppliers.length).toBeGreaterThan(1);
   });
 });

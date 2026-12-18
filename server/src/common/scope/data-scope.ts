@@ -8,6 +8,8 @@ export interface AccessContext {
   deptName: string | null;
   scopeType: ScopeType;
   permissions: Set<string>;
+  /** 账号绑定的供应商主键，只有供应商账号有值；非供应商账号为 null */
+  supplierId: bigint | null;
   /**
    * 是否可查看全部单据（不加数据范围过滤）：
    * 1. 任一角色 scope_type === 'ALL' → true（admin、gm01）；
@@ -34,6 +36,7 @@ export async function loadAccessContext(
   const row = await prisma.sys_user.findUnique({
     where: { id: BigInt(userId) },
     select: {
+      supplier_id: true,
       sys_user_role: {
         select: {
           sys_role: {
@@ -72,6 +75,7 @@ export async function loadAccessContext(
     deptName,
     scopeType,
     permissions,
+    supplierId: row?.supplier_id ?? null,
     canSeeAllDocs,
   };
 }
@@ -81,6 +85,11 @@ export function buildDemandScopeWhere(
   ctx: AccessContext,
 ): Prisma.purchase_demandWhereInput | null {
   if (ctx.canSeeAllDocs) return null;
+  // 供应商与需求单没有业务关系，显式返回空集，
+  // 不依赖「本人 + 空部门」的巧合（主键不可能小于 0）
+  if (ctx.supplierId != null) {
+    return { id: { lt: 0n } };
+  }
   const or: Prisma.purchase_demandWhereInput[] = [
     { requester_id: ctx.userId },
   ];
@@ -90,11 +99,22 @@ export function buildDemandScopeWhere(
   return { OR: or };
 }
 
-/** 询价单列表范围：本人创建 或 所属需求单属于本部门（关系 rfq.purchase_demand） */
+/**
+ * 询价单列表范围：
+ * - 供应商：只看被邀请且已发布的询价单（QUOTING / CLOSED / AWARDED）；
+ * - 内部员工：本人创建 或 所属需求单属于本部门（关系 rfq.purchase_demand）。
+ */
 export function buildRfqScopeWhere(
   ctx: AccessContext,
 ): Prisma.rfqWhereInput | null {
   if (ctx.canSeeAllDocs) return null;
+  if (ctx.supplierId != null) {
+    // DRAFT 未发布、VOID 已作废，不向供应商公开
+    return {
+      rfq_supplier: { some: { supplier_id: ctx.supplierId } },
+      status: { in: ['QUOTING', 'CLOSED', 'AWARDED'] },
+    };
+  }
   const or: Prisma.rfqWhereInput[] = [{ created_by: ctx.userId }];
   if (ctx.deptName) {
     or.push({ purchase_demand: { dept_name: ctx.deptName } });
@@ -110,6 +130,11 @@ export function buildOrderScopeWhere(
   ctx: AccessContext,
 ): Prisma.purchase_orderWhereInput | null {
   if (ctx.canSeeAllDocs) return null;
+  // 供应商与采购订单没有业务关系，显式返回空集，
+  // 不依赖「本人 + 空部门」的巧合（主键不可能小于 0）
+  if (ctx.supplierId != null) {
+    return { id: { lt: 0n } };
+  }
   const or: Prisma.purchase_orderWhereInput[] = [{ created_by: ctx.userId }];
   if (ctx.deptName) {
     or.push({ rfq: { purchase_demand: { dept_name: ctx.deptName } } });

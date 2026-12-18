@@ -146,8 +146,15 @@ export class RfqService {
       this.prisma.rfq.count({ where }),
     ]);
 
+    const items = rows.map((row) => this.toListItem(row as RfqListRow));
+    if (access.supplierId != null) {
+      for (const item of items) {
+        item.supplierCount = 1;
+      }
+    }
+
     return {
-      items: rows.map((row) => this.toListItem(row as RfqListRow)),
+      items,
       total,
       page,
       pageSize,
@@ -165,7 +172,15 @@ export class RfqService {
       operator.deptName ?? null,
     );
     const scopeWhere = buildRfqScopeWhere(access);
-    return this.loadDetail(id, scopeWhere);
+    const detail = await this.loadDetail(id, scopeWhere);
+    if (access.supplierId != null) {
+      const supplierId = access.supplierId.toString();
+      detail.suppliers = detail.suppliers.filter(
+        (supplier) => supplier.supplierId === supplierId,
+      );
+      detail.supplierCount = detail.suppliers.length;
+    }
+    return detail;
   }
 
   /** 写接口落库后返回详情：不带范围过滤，避免已写入却返回 404 */

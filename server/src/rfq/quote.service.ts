@@ -115,9 +115,19 @@ export class QuoteService {
     dto: SubmitQuoteDto,
     operator: RfqOperator,
   ): Promise<QuoteDto> {
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
     const rfqId = this.toId(id, '询价单');
     const operatorId = this.toId(operator.id, '用户');
-    const supplierId = this.toId(dto.supplierId, '供应商');
+    // 供应商账号自报时忽略 dto.supplierId，一律以账号绑定的供应商为准；
+    // 内部员工代录仍沿用 dto.supplierId
+    const supplierId =
+      access.supplierId != null
+        ? access.supplierId
+        : this.toId(dto.supplierId, '供应商');
 
     // a. 询价单不存在
     const rfq = await this.prisma.rfq.findFirst({
@@ -130,6 +140,21 @@ export class QuoteService {
         '询价单不存在',
         HttpStatus.NOT_FOUND,
       );
+    }
+
+    // 供应商账号只能对自己被邀请的询价单报价
+    if (access.supplierId != null) {
+      const invited = await this.prisma.rfq_supplier.findFirst({
+        where: { rfq_id: rfqId, supplier_id: access.supplierId },
+        select: { id: true },
+      });
+      if (!invited) {
+        throw new BusinessException(
+          'DATA1004',
+          '无权对该询价单报价',
+          HttpStatus.FORBIDDEN,
+        );
+      }
     }
 
     const existing = await this.prisma.quote.findFirst({
@@ -348,6 +373,9 @@ export class QuoteService {
     const rows = await this.prisma.quote.findMany({
       where: {
         rfq_id: rfqId,
+        ...(access.supplierId != null
+          ? { supplier_id: access.supplierId }
+          : {}),
         ...(includeAll
           ? {}
           : { status: { in: ['SUBMITTED', 'AWARDED'] } }),
@@ -462,6 +490,14 @@ export class QuoteService {
       operator.id,
       operator.deptName ?? null,
     );
+    // 比价矩阵是采购内部视图，供应商一律按不存在处理（404，不用 403 暴露存在性）
+    if (access.supplierId != null) {
+      throw new BusinessException(
+        'DATA4001',
+        '询价单不存在',
+        HttpStatus.NOT_FOUND,
+      );
+    }
     const scopeWhere = buildRfqScopeWhere(access);
 
     const rfq = await this.prisma.rfq.findFirst({
