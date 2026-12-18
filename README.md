@@ -122,18 +122,24 @@ supplier01 那 6 张不是「没过滤」：当前 6 张询价单确实都把北
 ```powershell
 # 1. 建表与种子数据（首次或重建时执行一次）
 $env:PGPASSWORD='你的密码'; $env:PGCLIENTENCODING='UTF8'
-& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -p 5432 -d procure_sync -f sql/init.sql
+$psql = "C:\Program Files\PostgreSQL\17\bin\psql.exe"
+& $psql -U postgres -h localhost -p 5432 -d procure_sync -f sql/init.sql
 
-# 2. 后端（端口 3000）
+# 2. 演示数据：把库补成下面截图里的样子（需求单 8 / 询价单 6 / 报价 18 / 订单 3）
+& $psql -U postgres -h localhost -p 5432 -d procure_sync -f sql/demo.sql
+
+# 3. 后端（端口 3000）
 cd server
 npm install
 npm run start:dev
 
-# 3. 前端（端口 5173，/api 已代理到 3000）
+# 4. 前端（端口 5173，/api 已代理到 3000）
 cd ../web
 npm install
 npm run dev
 ```
+
+`init.sql` 只种一条最简链路（XQ1001 → XJ2001 → DD3001），够把系统跑起来；`demo.sql` 再补 7 张需求单、5 张询价单、12 条报价、2 张订单，凑成截图里那个库。两个脚本都按业务单号关联、不写死自增 id，`demo.sql` 可以重复执行（跑两遍条数不变）。审计表它不碰——审计是从你点第一个按钮开始长出来的。
 
 打开 http://localhost:5173 ，接口文档 http://localhost:3000/api/docs （可 Try it out 直接打本地库）。
 
@@ -162,7 +168,7 @@ npm run dev
 3. `buyer01` 发起询价、录三家报价（其中一家按不含税报），进比价页看矩阵：含税总价排序、每行最低价高亮
 4. `manager01` 在同一条比价页定标，`buyer01` 在已中标页点「生成订单」，看订单详情的金额三行
 5. `admin` 打开审计日志，按 `purchase_order` 筛，看到「谁在什么时候建的哪张单」，以及字段级前后值
-6. 换 `supplier01`，侧边栏只剩一组「我的业务 → 我的询价单」；打开 XJ2006，两条明细填 6600 / 700、交期 10 天，提交后这一行变「已报价」；切回 `admin` 的比价页，他会排在第二位（14,600），比深圳华创贵 120 块
+6. 换 `supplier01`，侧边栏只剩一组「我的业务 → 我的询价单」；打开 XJ2006，抽屉里回填着他上次报的 6600 / 700，把笔记本改成 6500 提交，合计从 14,600 变 14,400；再切回 `admin` 的比价页，他从第 2 名升到第 1 名——报价是活的，比价每次现算
 
 如果对方追问，现场加两个动作：
 
@@ -275,7 +281,9 @@ procure-sync/
 │       ├── layouts/           侧边菜单 + 用户信息
 │       ├── router/            路由与登录守卫
 │       └── utils/             登录态、`can(code)` 权限判断
-└── sql/init.sql               建表 + 种子数据（27 张表）
+└── sql/
+    ├── init.sql               建表 + 最小种子数据（27 张表，一条最简单据链）
+    └── demo.sql               演示数据：补齐 8 张需求单 / 6 张询价单 / 3 张订单，幂等可重跑
 ```
 
 ## 十、已知限制
