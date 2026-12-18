@@ -606,4 +606,53 @@ describe('数据范围（e2e）', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.suppliers)).toBe(true);
   });
+
+  it('buyer01 调 PUT /api/materials/:id 因缺少 md:material:create 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .put('/api/materials/999999')
+      .set('Authorization', authHeader('buyer01'))
+      .send({ spec: 'x' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
+
+  it('buyer01 调 DELETE /api/materials/:id 因缺少 md:material:create 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .delete('/api/materials/999999')
+      .set('Authorization', authHeader('buyer01'));
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
+
+  it('admin 调 PUT /api/materials/:id 通过守卫，物料不存在返回 404 DATA2005', async () => {
+    const res = await http()
+      .put('/api/materials/999999')
+      .set('Authorization', authHeader('admin'))
+      .send({ spec: 'x' });
+
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('DATA2005');
+  });
+
+  it('wh01 调 PATCH /api/suppliers/:id/status 因缺少 md:supplier:status 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .patch('/api/suppliers/999999/status')
+      .set('Authorization', authHeader('wh01'))
+      .send({});
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
+
+  it('buyer01 调 PATCH /api/suppliers/:id/status 因缺少 md:supplier:status 被守卫拦成 403 DATA1004', async () => {
+    const res = await http()
+      .patch('/api/suppliers/999999/status')
+      .set('Authorization', authHeader('buyer01'))
+      .send({});
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DATA1004');
+  });
 });

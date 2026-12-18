@@ -106,6 +106,7 @@ export class MaterialController {
   })
   @ApiParam({ name: 'id', description: '物料主键', example: '1' })
   @ApiOkResponse({ description: '修改后的记录', type: MaterialItemDto })
+  @RequirePermission('md:material:create')
   update(
     @Param('id') id: string,
     @Body() dto: UpdateMaterialDto,
@@ -127,6 +128,7 @@ export class MaterialController {
   })
   @ApiParam({ name: 'id', description: '物料主键', example: '1' })
   @ApiNoContentResponse({ description: '删除成功，无响应体' })
+  @RequirePermission('md:material:create')
   async remove(
     @Param('id') id: string,
     @CurrentUser() user: RequestUser,

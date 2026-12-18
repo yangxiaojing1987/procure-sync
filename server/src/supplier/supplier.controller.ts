@@ -68,6 +68,7 @@ export class SupplierController {
   })
   @ApiParam({ name: 'id', description: '供应商主键', example: '1' })
   @ApiOkResponse({ description: '修改后的记录', type: SupplierItemDto })
+  @RequirePermission('md:supplier:create')
   update(
     @Param('id') id: string,
     @Body() dto: UpdateSupplierDto,
@@ -84,6 +85,7 @@ export class SupplierController {
   })
   @ApiParam({ name: 'id', description: '供应商主键', example: '1' })
   @ApiOkResponse({ description: '更新后的记录', type: SupplierItemDto })
+  @RequirePermission('md:supplier:status')
   changeStatus(
     @Param('id') id: string,
     @Body() dto: ChangeSupplierStatusDto,

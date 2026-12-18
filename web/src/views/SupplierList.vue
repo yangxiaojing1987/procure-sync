@@ -225,10 +225,29 @@ onMounted(load)
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" align="center">
+        <el-table-column
+          v-if="can('md:supplier:create') || can('md:supplier:status')"
+          label="操作"
+          width="150"
+          align="center"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="openStatusDialog(row)">切换状态</el-button>
+            <el-button
+              v-if="can('md:supplier:create')"
+              link
+              type="primary"
+              @click="handleEdit(row)"
+            >
+              编辑
+            </el-button>
+            <el-button
+              v-if="can('md:supplier:status')"
+              link
+              type="primary"
+              @click="openStatusDialog(row)"
+            >
+              切换状态
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
