@@ -3,6 +3,8 @@ export interface AuthUser {
   username: string
   displayName: string
   deptName: string | null
+  supplierId: string | null
+  supplierName: string | null
   roles: string[]
   permissions?: string[]
 }

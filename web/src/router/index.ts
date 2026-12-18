@@ -7,7 +7,7 @@ import MaterialList from '../views/MaterialList.vue'
 import RfqCompare from '../views/RfqCompare.vue'
 import RfqList from '../views/RfqList.vue'
 import SupplierList from '../views/SupplierList.vue'
-import { getToken } from '../utils/auth'
+import { getToken, getUser } from '../utils/auth'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -21,7 +21,7 @@ const router = createRouter({
     {
       path: '/',
       component: DefaultLayout,
-      redirect: '/materials',
+      redirect: () => (getUser()?.supplierId ? '/my-rfqs' : '/materials'),
       children: [
         {
           path: 'demands',
@@ -34,6 +34,12 @@ const router = createRouter({
           name: 'rfqs',
           component: RfqList,
           meta: { title: '询价单' },
+        },
+        {
+          path: 'my-rfqs',
+          name: 'myRfqs',
+          component: () => import('../views/MyRfqList.vue'),
+          meta: { title: '我的询价单', supplierOnly: true },
         },
         {
           path: 'orders',
@@ -78,6 +84,13 @@ router.beforeEach((to) => {
   }
   if (to.path === '/login' && token) {
     return '/'
+  }
+  const isSupplier = Boolean(getUser()?.supplierId)
+  if (isSupplier && to.path !== '/my-rfqs') {
+    return '/my-rfqs'
+  }
+  if (!isSupplier && to.meta.supplierOnly === true) {
+    return '/materials'
   }
   return true
 })

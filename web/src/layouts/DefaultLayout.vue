@@ -7,6 +7,7 @@ const route = useRoute()
 const router = useRouter()
 const pageTitle = computed(() => (route.meta.title as string | undefined) ?? '')
 const user = ref<AuthUser | null>(getUser())
+const isSupplier = computed(() => Boolean(getUser()?.supplierId))
 
 function handleLogout() {
   clearAuth()
@@ -18,21 +19,29 @@ function handleLogout() {
   <el-container class="layout">
     <el-aside width="200px" class="layout__aside">
       <div class="layout__brand">采购协同管理系统</div>
-      <div class="layout__group">采购业务</div>
-      <el-menu :default-active="route.path" router class="layout__menu">
-        <el-menu-item index="/demands">需求单</el-menu-item>
-        <el-menu-item index="/rfqs">询价单</el-menu-item>
-        <el-menu-item index="/orders">采购订单</el-menu-item>
-      </el-menu>
-      <div class="layout__group">M2 主数据</div>
-      <el-menu :default-active="route.path" router class="layout__menu">
-        <el-menu-item index="/materials">物料主数据</el-menu-item>
-        <el-menu-item index="/suppliers">供应商管理</el-menu-item>
-      </el-menu>
-      <div class="layout__group">系统管理</div>
-      <el-menu :default-active="route.path" router class="layout__menu">
-        <el-menu-item index="/audit-logs">审计日志</el-menu-item>
-      </el-menu>
+      <template v-if="!isSupplier">
+        <div class="layout__group">采购业务</div>
+        <el-menu :default-active="route.path" router class="layout__menu">
+          <el-menu-item index="/demands">需求单</el-menu-item>
+          <el-menu-item index="/rfqs">询价单</el-menu-item>
+          <el-menu-item index="/orders">采购订单</el-menu-item>
+        </el-menu>
+        <div class="layout__group">M2 主数据</div>
+        <el-menu :default-active="route.path" router class="layout__menu">
+          <el-menu-item index="/materials">物料主数据</el-menu-item>
+          <el-menu-item index="/suppliers">供应商管理</el-menu-item>
+        </el-menu>
+        <div class="layout__group">系统管理</div>
+        <el-menu :default-active="route.path" router class="layout__menu">
+          <el-menu-item index="/audit-logs">审计日志</el-menu-item>
+        </el-menu>
+      </template>
+      <template v-if="isSupplier">
+        <div class="layout__group">我的业务</div>
+        <el-menu :default-active="route.path" router class="layout__menu">
+          <el-menu-item index="/my-rfqs">我的询价单</el-menu-item>
+        </el-menu>
+      </template>
     </el-aside>
 
     <el-container class="layout__body">
@@ -41,7 +50,12 @@ function handleLogout() {
         <el-dropdown class="layout__user" trigger="click" @command="handleLogout">
           <span class="layout__user-trigger">
             <span class="layout__user-name">{{ user?.displayName || user?.username }}</span>
-            <span v-if="user?.deptName" class="layout__user-dept">{{ user.deptName }}</span>
+            <span
+              v-if="user?.deptName || user?.supplierName"
+              class="layout__user-dept"
+            >
+              {{ user.deptName || user.supplierName }}
+            </span>
           </span>
           <template #dropdown>
             <el-dropdown-menu>
