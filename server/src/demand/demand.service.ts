@@ -1,5 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
+import {
+  buildDemandScopeWhere,
+  loadAccessContext,
+} from '../common/scope/data-scope.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ApproveDemandDto } from './dto/approve-demand.dto.js';
@@ -91,6 +95,13 @@ export class DemandService {
   ): Promise<PaginatedDemandDto> {
     const { page, pageSize } = query;
 
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName,
+    );
+    const scopeWhere = buildDemandScopeWhere(access);
+
     const where: Prisma.purchase_demandWhereInput = {
       deleted_at: null,
     };
@@ -100,11 +111,20 @@ export class DemandService {
     }
 
     const kw = query.keyword?.trim();
+    const andConditions: Prisma.purchase_demandWhereInput[] = [];
     if (kw) {
-      where.OR = [
-        { demand_no: { contains: kw, mode: 'insensitive' } },
-        { title: { contains: kw, mode: 'insensitive' } },
-      ];
+      andConditions.push({
+        OR: [
+          { demand_no: { contains: kw, mode: 'insensitive' } },
+          { title: { contains: kw, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (scopeWhere) {
+      andConditions.push(scopeWhere);
+    }
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     if (query.dateFrom || query.dateTo) {
@@ -143,12 +163,29 @@ export class DemandService {
     };
   }
 
-  /** 需求单详情：单据头 + 明细 */
-  async findOne(id: string): Promise<DemandDetailDto> {
+  /** 需求单详情（GET :id）：带数据范围过滤，不可见按不存在返回 404 */
+  async findOne(
+    id: string,
+    operator: DemandOperator,
+  ): Promise<DemandDetailDto> {
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName,
+    );
+    const scopeWhere = buildDemandScopeWhere(access);
+    return this.loadDetail(id, scopeWhere);
+  }
+
+  /** 写接口落库后返回详情：不带范围过滤，避免已写入却返回 404 */
+  private async loadDetail(
+    id: string,
+    scopeWhere: Prisma.purchase_demandWhereInput | null = null,
+  ): Promise<DemandDetailDto> {
     const demandId = this.toId(id, '需求单');
 
     const row = await this.prisma.purchase_demand.findFirst({
-      where: { id: demandId, deleted_at: null },
+      where: { id: demandId, deleted_at: null, ...(scopeWhere ?? {}) },
       include: {
         sys_user: { select: { display_name: true } },
         purchase_demand_item: { orderBy: { id: 'asc' } },
@@ -239,7 +276,7 @@ export class DemandService {
       return header.id;
     });
 
-    return this.findOne(createdId.toString());
+    return this.loadDetail(createdId.toString());
   }
 
   /**
@@ -330,7 +367,7 @@ export class DemandService {
       });
     });
 
-    return this.findOne(id);
+    return this.loadDetail(id);
   }
 
   /** 提交审批：仅 DRAFT → PENDING，仅本人 */
@@ -436,7 +473,7 @@ export class DemandService {
       });
     });
 
-    return this.findOne(id);
+    return this.loadDetail(id);
   }
 
   private async changeStatus(
@@ -494,7 +531,7 @@ export class DemandService {
       });
     });
 
-    return this.findOne(id);
+    return this.loadDetail(id);
   }
 
   /**

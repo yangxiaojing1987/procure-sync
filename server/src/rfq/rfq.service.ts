@@ -1,5 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
+import {
+  buildRfqScopeWhere,
+  loadAccessContext,
+} from '../common/scope/data-scope.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateRfqDto } from './dto/create-rfq.dto.js';
@@ -18,6 +22,7 @@ import type { UpdateRfqDto } from './dto/update-rfq.dto.js';
 export interface RfqOperator {
   id: string;
   name: string;
+  deptName?: string | null;
 }
 
 type RfqRow = {
@@ -95,8 +100,18 @@ export class RfqService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** 询价单列表：分页 + 单号关键字 + 状态 + 需求单筛选 */
-  async findAll(query: QueryRfqDto): Promise<PaginatedRfqDto> {
+  async findAll(
+    query: QueryRfqDto,
+    operator: RfqOperator,
+  ): Promise<PaginatedRfqDto> {
     const { page, pageSize } = query;
+
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
+    const scopeWhere = buildRfqScopeWhere(access);
 
     const where: Prisma.rfqWhereInput = {};
 
@@ -111,6 +126,10 @@ export class RfqService {
 
     if (query.demandId) {
       where.demand_id = this.toId(query.demandId, '需求单');
+    }
+
+    if (scopeWhere) {
+      where.AND = [scopeWhere];
     }
 
     const [rows, total] = await this.prisma.$transaction([
@@ -135,12 +154,29 @@ export class RfqService {
     };
   }
 
-  /** 询价单详情：单据头 + 受邀供应商 + 明细 */
-  async findOne(id: string): Promise<RfqDetailDto> {
+  /** 询价单详情（GET :id）：带数据范围过滤，不可见按不存在返回 404 */
+  async findOne(
+    id: string,
+    operator: RfqOperator,
+  ): Promise<RfqDetailDto> {
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
+    const scopeWhere = buildRfqScopeWhere(access);
+    return this.loadDetail(id, scopeWhere);
+  }
+
+  /** 写接口落库后返回详情：不带范围过滤，避免已写入却返回 404 */
+  private async loadDetail(
+    id: string,
+    scopeWhere: Prisma.rfqWhereInput | null = null,
+  ): Promise<RfqDetailDto> {
     const rfqId = this.toId(id, '询价单');
 
     const row = await this.prisma.rfq.findFirst({
-      where: { id: rfqId },
+      where: { id: rfqId, ...(scopeWhere ?? {}) },
       include: {
         purchase_demand: { select: { demand_no: true, title: true } },
         rfq_supplier: {
@@ -286,7 +322,7 @@ export class RfqService {
       return rfq.id;
     });
 
-    return this.findOne(rfqId.toString());
+    return this.loadDetail(rfqId.toString());
   }
 
   /**
@@ -383,7 +419,7 @@ export class RfqService {
       });
     });
 
-    return this.findOne(id);
+    return this.loadDetail(id);
   }
 
   /** 发布询价：仅 DRAFT → QUOTING */
@@ -421,7 +457,7 @@ export class RfqService {
       });
     });
 
-    return this.findOne(id);
+    return this.loadDetail(id);
   }
 
   /** 作废询价：DRAFT 或 QUOTING → VOID，并把需求单从 IN_RFQ 改回 APPROVED */
@@ -463,7 +499,7 @@ export class RfqService {
       });
     });
 
-    return this.findOne(id);
+    return this.loadDetail(id);
   }
 
   /**

@@ -1,5 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
+import {
+  buildOrderScopeWhere,
+  loadAccessContext,
+} from '../common/scope/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
@@ -16,6 +20,7 @@ import type { QueryOrderDto } from './dto/query-order.dto.js';
 export interface OrderOperator {
   id: string;
   name: string;
+  deptName?: string | null;
 }
 
 type OrderRow = {
@@ -77,8 +82,18 @@ export class OrderService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** 采购订单列表：分页 + 订单号关键字 + 状态 + 供应商 + 创建日期范围 */
-  async findAll(query: QueryOrderDto): Promise<PaginatedOrderDto> {
+  async findAll(
+    query: QueryOrderDto,
+    operator: OrderOperator,
+  ): Promise<PaginatedOrderDto> {
     const { page, pageSize } = query;
+
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
+    const scopeWhere = buildOrderScopeWhere(access);
 
     const where: Prisma.purchase_orderWhereInput = {};
 
@@ -114,6 +129,10 @@ export class OrderService {
       where.created_at = createdAt;
     }
 
+    if (scopeWhere) {
+      where.AND = [scopeWhere];
+    }
+
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.purchase_order.findMany({
         where,
@@ -142,12 +161,26 @@ export class OrderService {
     };
   }
 
-  /** 采购订单详情：单据头 + 明细 */
-  async findOne(id: string): Promise<OrderDetailDto> {
+  /** 采购订单详情（GET :id）：带数据范围过滤，不可见按不存在返回 404 */
+  async findOne(id: string, operator: OrderOperator): Promise<OrderDetailDto> {
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
+    const scopeWhere = buildOrderScopeWhere(access);
+    return this.loadDetail(id, scopeWhere);
+  }
+
+  /** 写接口落库后返回详情：不带范围过滤，避免已写入却返回 404 */
+  private async loadDetail(
+    id: string,
+    scopeWhere: Prisma.purchase_orderWhereInput | null = null,
+  ): Promise<OrderDetailDto> {
     const orderId = this.toId(id, '订单');
 
     const row = await this.prisma.purchase_order.findFirst({
-      where: { id: orderId },
+      where: { id: orderId, ...(scopeWhere ?? {}) },
       include: {
         rfq: {
           select: {
@@ -415,7 +448,7 @@ export class OrderService {
       throw error;
     }
 
-    return this.findOne(orderId.toString());
+    return this.loadDetail(orderId.toString());
   }
 
   /**

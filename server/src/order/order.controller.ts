@@ -53,8 +53,15 @@ export class OrderController {
       '按创建时间倒序分页返回采购订单，附带询价单号、需求单号、创建人姓名与明细条数。',
   })
   @ApiOkResponse({ description: '分页结果', type: PaginatedOrderDto })
-  findAll(@Query() query: QueryOrderDto): Promise<PaginatedOrderDto> {
-    return this.orderService.findAll(query);
+  findAll(
+    @Query() query: QueryOrderDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<PaginatedOrderDto> {
+    return this.orderService.findAll(query, {
+      id: user.id,
+      name: user.displayName,
+      deptName: user.deptName,
+    });
   }
 
   @Get(':id')
@@ -63,7 +70,14 @@ export class OrderController {
   })
   @ApiParam({ name: 'id', description: '订单主键', example: '2' })
   @ApiOkResponse({ description: '订单详情', type: OrderDetailDto })
-  findOne(@Param('id') id: string): Promise<OrderDetailDto> {
-    return this.orderService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<OrderDetailDto> {
+    return this.orderService.findOne(id, {
+      id: user.id,
+      name: user.displayName,
+      deptName: user.deptName,
+    });
   }
 }

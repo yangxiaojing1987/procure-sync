@@ -53,8 +53,11 @@ export class DemandController {
   })
   @ApiParam({ name: 'id', description: '需求单主键', example: '2' })
   @ApiOkResponse({ description: '需求单详情', type: DemandDetailDto })
-  findOne(@Param('id') id: string): Promise<DemandDetailDto> {
-    return this.demandService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<DemandDetailDto> {
+    return this.demandService.findOne(id, this.toOperator(user));
   }
 
   @Post()

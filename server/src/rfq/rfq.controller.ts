@@ -37,8 +37,11 @@ export class RfqController {
       '按创建时间倒序分页返回询价单，附带需求单号/标题与受邀供应商数量。',
   })
   @ApiOkResponse({ description: '分页结果', type: PaginatedRfqDto })
-  findAll(@Query() query: QueryRfqDto): Promise<PaginatedRfqDto> {
-    return this.rfqService.findAll(query);
+  findAll(
+    @Query() query: QueryRfqDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<PaginatedRfqDto> {
+    return this.rfqService.findAll(query, this.toOperator(user));
   }
 
   @Get(':id')
@@ -47,8 +50,11 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '询价单详情', type: RfqDetailDto })
-  findOne(@Param('id') id: string): Promise<RfqDetailDto> {
-    return this.rfqService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<RfqDetailDto> {
+    return this.rfqService.findOne(id, this.toOperator(user));
   }
 
   @Post()
@@ -151,11 +157,13 @@ export class RfqController {
   @ApiOkResponse({ description: '报价列表', type: QuoteListDto })
   findQuotes(
     @Param('id') id: string,
-    @Query('includeAll') includeAll?: string,
+    @Query('includeAll') includeAll: string | undefined,
+    @CurrentUser() user: RequestUser,
   ): Promise<QuoteListDto> {
     return this.quoteService.findQuotes(
       id,
       includeAll === 'true' || includeAll === '1',
+      this.toOperator(user),
     );
   }
 
@@ -168,8 +176,11 @@ export class RfqController {
   })
   @ApiParam({ name: 'id', description: '询价单主键', example: '2' })
   @ApiOkResponse({ description: '比价结果', type: RfqCompareDto })
-  compare(@Param('id') id: string): Promise<RfqCompareDto> {
-    return this.quoteService.compare(id);
+  compare(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<RfqCompareDto> {
+    return this.quoteService.compare(id, this.toOperator(user));
   }
 
   @Patch(':id/award')
@@ -194,6 +205,7 @@ export class RfqController {
     return {
       id: user.id,
       name: user.displayName,
+      deptName: user.deptName,
     };
   }
 }

@@ -1,5 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
+import {
+  buildRfqScopeWhere,
+  loadAccessContext,
+} from '../common/scope/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AwardRfqDto } from './dto/award-rfq.dto.js';
@@ -317,12 +321,20 @@ export class QuoteService {
   /** 该询价单的全部有效报价（默认仅 SUBMITTED / AWARDED；includeAll=true 时含全部状态） */
   async findQuotes(
     rfqIdParam: string,
-    includeAll = false,
+    includeAll: boolean,
+    operator: RfqOperator,
   ): Promise<QuoteListDto> {
     const rfqId = this.toId(rfqIdParam, '询价单');
 
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
+    const scopeWhere = buildRfqScopeWhere(access);
+
     const rfq = await this.prisma.rfq.findFirst({
-      where: { id: rfqId },
+      where: { id: rfqId, ...(scopeWhere ?? {}) },
       select: { id: true },
     });
     if (!rfq) {
@@ -352,9 +364,12 @@ export class QuoteService {
   }
 
   /** 比价矩阵 */
-  async compare(rfqIdParam: string): Promise<RfqCompareDto> {
+  async compare(
+    rfqIdParam: string,
+    operator: RfqOperator,
+  ): Promise<RfqCompareDto> {
     const rfqId = this.toId(rfqIdParam, '询价单');
-    return this.buildCompare(rfqId);
+    return this.buildCompare(rfqId, operator);
   }
 
   /** 定标：rfq → AWARDED，中标 quote → AWARDED，其余 → LOST，写审计 */
@@ -435,12 +450,22 @@ export class QuoteService {
       });
     });
 
-    return this.buildCompare(rfqId);
+    return this.buildCompare(rfqId, operator);
   }
 
-  private async buildCompare(rfqId: bigint): Promise<RfqCompareDto> {
+  private async buildCompare(
+    rfqId: bigint,
+    operator: RfqOperator,
+  ): Promise<RfqCompareDto> {
+    const access = await loadAccessContext(
+      this.prisma,
+      operator.id,
+      operator.deptName ?? null,
+    );
+    const scopeWhere = buildRfqScopeWhere(access);
+
     const rfq = await this.prisma.rfq.findFirst({
-      where: { id: rfqId },
+      where: { id: rfqId, ...(scopeWhere ?? {}) },
       include: {
         purchase_demand: { select: { demand_no: true, title: true } },
         rfq_item: {
