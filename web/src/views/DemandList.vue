@@ -206,12 +206,6 @@ async function handleReject(row: DemandListItem) {
   }
 }
 
-function formatTime(value: string) {
-  const d = new Date(value)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
 function formatMoney(value: string) {
   return Number(value).toLocaleString('zh-CN', {
     minimumFractionDigits: 2,
@@ -287,34 +281,34 @@ onMounted(load)
       </el-form>
 
       <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
-        <el-table-column label="单号" width="110" fixed="left">
+        <el-table-column label="单号" width="96" fixed="left">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openView(row)">
-              {{ row.demandNo }}
-            </el-button>
+            <div class="demand-no-cell">
+              <el-button link type="primary" @click="openView(row)">
+                {{ row.demandNo }}
+              </el-button>
+              <div class="demand-no-cell__dept" :title="row.deptName">
+                {{ row.deptName }}
+              </div>
+            </div>
           </template>
         </el-table-column>
 
-        <el-table-column
-          prop="title"
-          label="标题"
-          min-width="160"
-          show-overflow-tooltip
-        />
+        <el-table-column label="标题" min-width="128">
+          <template #default="{ row }">
+            <div class="title-cell" :title="row.title">{{ row.title }}</div>
+          </template>
+        </el-table-column>
 
-        <el-table-column prop="requesterName" label="提出人" width="80" />
-
-        <el-table-column prop="deptName" label="部门" width="90" />
-
-        <el-table-column label="需求日期" width="105">
+        <el-table-column label="需求日期" width="100">
           <template #default="{ row }">{{ row.needDate || '—' }}</template>
         </el-table-column>
 
-        <el-table-column label="金额" width="115" align="right">
+        <el-table-column label="金额" width="100" align="right">
           <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
         </el-table-column>
 
-        <el-table-column label="状态" width="85" align="center">
+        <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="statusMeta(row.status)?.tagType ?? 'info'" size="small">
               {{ statusMeta(row.status)?.label ?? row.status }}
@@ -322,15 +316,7 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column label="明细项数" width="75" align="center">
-          <template #default="{ row }">{{ row.itemCount }} 项</template>
-        </el-table-column>
-
-        <el-table-column label="创建时间" width="145">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="190" fixed="right" align="center">
+        <el-table-column label="操作" width="144" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openView(row)">
               查看
@@ -454,6 +440,28 @@ onMounted(load)
 
 .page__create {
   margin-left: auto;
+}
+
+.title-cell {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.demand-no-cell {
+  min-width: 0;
+}
+
+.demand-no-cell__dept {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #909399;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pager {

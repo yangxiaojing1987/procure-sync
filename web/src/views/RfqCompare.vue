@@ -126,6 +126,13 @@ function formatDelivery(days: number | null): string {
   return days === null || days === undefined ? '—' : `${days} 天`
 }
 
+function supplierShortName(name: string): string {
+  if (name.includes('华创')) return '华创'
+  if (name.includes('云启')) return '云启'
+  if (name.includes('恒信')) return '恒信'
+  return name.slice(0, 2)
+}
+
 function formatDateTime(value: string | null | undefined) {
   if (!value) return '—'
   const d = new Date(value)
@@ -345,16 +352,22 @@ async function handleCreateOrder() {
           :header-cell-style="headerCellStyle"
           style="width: 100%"
         >
-          <el-table-column label="物料名称" min-width="160">
+          <el-table-column label="物料名称" width="112">
             <template #default="{ row }">
-              <div class="material-name">{{ row.materialName }}</div>
-              <div v-if="row.spec" class="material-spec">{{ row.spec }}</div>
+              <el-tooltip :content="row.materialName" placement="top">
+                <div class="material-name">{{ row.materialName }}</div>
+              </el-tooltip>
+              <el-tooltip v-if="row.spec" :content="row.spec" placement="top">
+                <div class="material-spec">{{ row.spec }}</div>
+              </el-tooltip>
             </template>
           </el-table-column>
 
-          <el-table-column label="数量" min-width="90">
+          <el-table-column label="数量" width="70">
             <template #default="{ row }">
-              {{ formatQty(row.quantity) }} {{ row.unit }}
+              <span class="qty-cell">
+                {{ formatQty(row.quantity) }} {{ row.unit }}
+              </span>
             </template>
           </el-table-column>
 
@@ -362,18 +375,24 @@ async function handleCreateOrder() {
             v-for="s in compare.suppliers"
             :key="s.supplierId"
             :column-key="`supplier-${s.supplierId}`"
-            min-width="150"
+            min-width="129"
             align="right"
           >
             <template #header>
               <div class="sup-head">
-                <div class="sup-head__name">{{ s.supplierName }}</div>
-                <div class="sup-head__line">
-                  含税 ¥{{ formatMoney(s.totalIncl) }} · 不含税 ¥{{ formatMoney(s.totalExcl) }}
+                <div class="sup-head__name" :title="s.supplierName">
+                  {{ supplierShortName(s.supplierName) }}
                 </div>
                 <div class="sup-head__line">
-                  交期 {{ formatDelivery(s.deliveryDays) }} · 第 {{ s.rank }} 名
+                  含税 ¥{{ formatMoney(s.totalIncl) }}
                 </div>
+                <div class="sup-head__line">
+                  不含税 ¥{{ formatMoney(s.totalExcl) }}
+                </div>
+                <div class="sup-head__line">
+                  交期 {{ formatDelivery(s.deliveryDays) }}
+                </div>
+                <div class="sup-head__line">第 {{ s.rank }} 名</div>
               </div>
             </template>
             <template #default="{ row }">
@@ -388,9 +407,9 @@ async function handleCreateOrder() {
             </template>
           </el-table-column>
 
-          <el-table-column label="最低价" min-width="110" align="right">
+          <el-table-column label="最低价" width="90" align="right">
             <template #default="{ row }">
-              {{ formatMoney(row.bestPrice) }}
+              <span class="best-price">{{ formatMoney(row.bestPrice) }}</span>
             </template>
           </el-table-column>
         </el-table>
@@ -474,20 +493,41 @@ async function handleCreateOrder() {
 }
 
 .material-name {
+  overflow: hidden;
   font-size: 13px;
   color: #303133;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .material-spec {
+  display: -webkit-box;
+  overflow: hidden;
   margin-top: 2px;
   font-size: 12px;
   color: #909399;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.best-price {
+  white-space: nowrap;
+}
+
+.qty-cell {
+  white-space: nowrap;
 }
 
 .sup-head__name {
+  overflow: hidden;
   font-weight: 600;
   color: #303133;
   line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sup-head__line {
@@ -495,7 +535,7 @@ async function handleCreateOrder() {
   font-weight: 400;
   color: #909399;
   line-height: 1.5;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .matrix-cell--best {

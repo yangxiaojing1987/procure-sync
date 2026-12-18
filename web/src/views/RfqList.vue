@@ -244,7 +244,7 @@ onMounted(load)
         stripe
         style="width: 100%"
       >
-        <el-table-column label="询价单号" width="120">
+        <el-table-column label="询价单号" width="84">
           <template #default="{ row }">
             <el-button link type="primary" @click="openView(row)">
               {{ row.rfqNo }}
@@ -252,20 +252,24 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column prop="demandNo" label="需求单号" width="110" />
+        <el-table-column label="需求标题" min-width="134">
+          <template #default="{ row }">
+            <div class="demand-cell">
+              <div class="demand-cell__title" :title="row.demandTitle">
+                {{ row.demandTitle }}
+              </div>
+              <div class="demand-cell__no" :title="row.demandNo">
+                {{ row.demandNo }}
+              </div>
+            </div>
+          </template>
+        </el-table-column>
 
-        <el-table-column
-          prop="demandTitle"
-          label="需求标题"
-          min-width="180"
-          show-overflow-tooltip
-        />
-
-        <el-table-column label="受邀供应商数" width="120" align="center">
+        <el-table-column label="受邀数" width="76" align="center">
           <template #default="{ row }">{{ row.supplierCount }} 家</template>
         </el-table-column>
 
-        <el-table-column label="报价截止" width="160">
+        <el-table-column label="报价截止" width="138">
           <template #default="{ row }">{{ formatDateTime(row.deadline) }}</template>
         </el-table-column>
 
@@ -277,15 +281,8 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column label="创建时间" width="160">
-          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="220" fixed="right" align="center">
+        <el-table-column label="操作" width="136" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openView(row)">
-              查看
-            </el-button>
             <el-button
               v-if="row.status === 'DRAFT' && isOwner(row)"
               link
@@ -392,6 +389,29 @@ onMounted(load)
 
 .page__create {
   margin-left: auto;
+}
+
+.demand-cell {
+  min-width: 0;
+}
+
+.demand-cell__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 20px;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.demand-cell__no {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #909399;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pager {
