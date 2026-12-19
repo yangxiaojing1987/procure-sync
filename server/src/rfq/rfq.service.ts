@@ -296,6 +296,16 @@ export class RfqService {
         select: { id: true, material_id: true, quantity: true },
         orderBy: { id: 'asc' },
       });
+      const missingMaterialCount = demandItems.filter(
+        (item) => item.material_id === null,
+      ).length;
+      if (missingMaterialCount > 0) {
+        throw new BusinessException(
+          'DATA4015',
+          `有 ${missingMaterialCount} 行明细未挂物料，请先在需求单里补齐物料再发起询价`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
       if (demandItems.length > 0) {
         await tx.rfq_item.createMany({
           data: demandItems.map((item) => ({
