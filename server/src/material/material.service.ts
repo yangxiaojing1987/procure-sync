@@ -72,6 +72,12 @@ export class MaterialService {
       where.OR = [
         { code: { contains: kw, mode: 'insensitive' } },
         { name: { contains: kw, mode: 'insensitive' } },
+        // 按别名也命中物料，用关系过滤生成 EXISTS，不产生 JOIN 放大行数
+        {
+          material_alias: {
+            some: { alias: { contains: kw, mode: 'insensitive' } },
+          },
+        },
       ];
     }
 
