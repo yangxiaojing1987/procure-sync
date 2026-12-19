@@ -213,6 +213,47 @@ const totalAmount = computed(() =>
     .toFixed(2),
 )
 
+const dupRowFirstIndex = computed<Map<number, number>>(() => {
+  const firstIndexByMaterialId = new Map<string, number>()
+  const countByMaterialId = new Map<string, number>()
+  form.items.forEach((row, index) => {
+    if (!row.materialId) return
+    if (!firstIndexByMaterialId.has(row.materialId)) {
+      firstIndexByMaterialId.set(row.materialId, index)
+    }
+    countByMaterialId.set(
+      row.materialId,
+      (countByMaterialId.get(row.materialId) ?? 0) + 1,
+    )
+  })
+  const duplicates = new Map<number, number>()
+  form.items.forEach((row, index) => {
+    if (!row.materialId) return
+    const firstIndex = firstIndexByMaterialId.get(row.materialId)
+    if (
+      (countByMaterialId.get(row.materialId) ?? 0) >= 2 &&
+      firstIndex !== undefined
+    ) {
+      duplicates.set(index, firstIndex)
+    }
+  })
+  return duplicates
+})
+
+const duplicateMaterialHint = computed(() => {
+  const entries = [...dupRowFirstIndex.value.entries()].filter(
+    ([index, firstIndex]) => index !== firstIndex,
+  )
+  if (entries.length === 0) return ''
+  const messages = entries.slice(0, 2).map(([index, firstIndex]) => {
+    const row = form.items[index]
+    return `第 ${index + 1} 行与第 ${firstIndex + 1} 行选了同一物料（${row.materialName}），请确认是否合并数量`
+  })
+  return entries.length > 2
+    ? `${messages.join('；')}，共 ${entries.length} 处`
+    : messages.join('；')
+})
+
 function addRow() {
   if (isView.value) return
   form.items.push(createRow())
@@ -457,6 +498,7 @@ async function handleSubmit() {
         v-loading="detailLoading"
         :data="form.items"
         row-key="key"
+        :row-class-name="({ rowIndex }: { rowIndex: number }) => (dupRowFirstIndex.has(rowIndex) ? 'is-dup-row' : '')"
         border
         size="small"
         style="width: 100%"
@@ -565,6 +607,10 @@ async function handleSubmit() {
         </el-table-column>
       </el-table>
 
+      <div v-if="duplicateMaterialHint" class="duplicate-hint">
+        {{ duplicateMaterialHint }}
+      </div>
+
       <div class="items-footer">
         <el-button :disabled="isView" @click="addRow">+ 添加明细行</el-button>
         <span class="items-total">合计金额：{{ totalAmount }}</span>
@@ -613,5 +659,19 @@ async function handleSubmit() {
   font-size: 14px;
   font-weight: 600;
   color: #303133;
+}
+
+:deep(tr.is-dup-row > td) {
+  background-color: #fef0f0 !important;
+}
+
+.duplicate-hint {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: #fef0f0;
+  color: #f56c6c;
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>
