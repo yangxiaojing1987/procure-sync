@@ -4,6 +4,7 @@ import { MaterialService } from './material.service.js';
 
 @Module({
   controllers: [MaterialController],
-  providers: [MaterialService]
+  providers: [MaterialService],
+  exports: [MaterialService],
 })
 export class MaterialModule {}

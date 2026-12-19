@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   createDemand,
   fetchDemand,
@@ -9,6 +9,7 @@ import {
   type DemandPayload,
 } from '../api/demand'
 import { fetchMaterials, type MaterialItem } from '../api/material'
+import { fetchDemandDraft, type DemandDraftResponse } from '../api/ai'
 import { formatQty } from '../utils/number'
 
 const props = defineProps<{
@@ -64,6 +65,92 @@ const form = reactive<DemandFormState>({
 })
 
 const saving = ref(false)
+const aiText = ref('')
+const aiLoading = ref(false)
+const draftDateHint = ref('')
+const degradedHint = ref('')
+const unmatchedRowKeys = ref<Set<number>>(new Set())
+const aiBlockVisible = computed(() => props.mode === 'create')
+
+const DEGRADED_TEXT: Record<string, string> = {
+  disabled: 'AI 已关闭，本次为规则匹配结果',
+  no_key: '未配置 AI 密钥，本次为规则匹配结果',
+  timeout: 'AI 响应超时，本次为规则匹配结果',
+  invalid_output: 'AI 返回结果不可用，本次为规则匹配结果',
+  error: 'AI 调用失败，本次为规则匹配结果',
+}
+
+async function handleAiDraft() {
+  if (aiLoading.value || saving.value) return
+  const text = aiText.value.trim()
+  if (!text) {
+    ElMessage.warning('请先输入一句话需求')
+    return
+  }
+  aiLoading.value = true
+  try {
+    const res = await fetchDemandDraft(text)
+    await applyDraft(res)
+  } catch {
+    // http.ts 已统一提示
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+async function applyDraft(res: DemandDraftResponse) {
+  if (res.items.length === 0) {
+    ElMessage.warning('没有识别出物料，请手动填写')
+    return
+  }
+  const dirty = form.items.some(
+    (row) => row.materialId !== undefined || row.materialName.trim() !== '' || row.quantity.trim() !== '',
+  )
+  if (dirty) {
+    try {
+      await ElMessageBox.confirm(
+        `将用识别出的 ${res.items.length} 行替换当前明细，继续？`,
+        '替换明细',
+        { type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  if (!form.title.trim() && res.title) form.title = res.title
+  if (!form.remark.trim() && res.remark) form.remark = res.remark
+  draftDateHint.value = res.needDateHint ?? ''
+
+  const nextUnmatched = new Set<number>()
+  const nextRows = res.items.map((item) => {
+    const row = createRow({
+      materialId: item.materialId ?? undefined,
+      materialName: item.materialName,
+      spec: item.spec ?? '',
+      quantity: item.quantity === null ? '' : String(item.quantity),
+      unit: item.unit ?? '',
+    })
+    if (item.materialId) {
+      ensureSelectedOption(item.materialId, item.materialName, item.spec)
+    } else {
+      nextUnmatched.add(row.key)
+    }
+    return row
+  })
+  form.items = nextRows
+  unmatchedRowKeys.value = nextUnmatched
+  degradedHint.value = res.degraded
+    ? (DEGRADED_TEXT[res.reason ?? ''] ?? '本次为规则匹配结果')
+    : ''
+  if (nextUnmatched.size > 0) {
+    ElMessage.warning(
+      `已填入 ${nextRows.length} 行，其中 ${nextUnmatched.size} 行未匹配到物料，请手动选择`,
+    )
+  } else {
+    ElMessage.success(`已填入 ${nextRows.length} 行`)
+  }
+}
+
 const detailLoading = ref(false)
 const isView = computed(() => props.mode === 'view')
 const drawerTitle = computed(() => {
@@ -149,6 +236,11 @@ async function searchMaterials(keyword = '') {
 }
 
 function handleMaterialChange(row: DemandFormRow) {
+  if (row.materialId && unmatchedRowKeys.value.has(row.key)) {
+    const nextUnmatched = new Set(unmatchedRowKeys.value)
+    nextUnmatched.delete(row.key)
+    unmatchedRowKeys.value = nextUnmatched
+  }
   if (!row.materialId) {
     row.materialId = undefined
     row.materialName = ''
@@ -254,6 +346,14 @@ const duplicateMaterialHint = computed(() => {
     : messages.join('；')
 })
 
+function rowClassName({ rowIndex }: { rowIndex: number }): string {
+  const classes: string[] = []
+  if (dupRowFirstIndex.value.has(rowIndex)) classes.push('is-dup-row')
+  const row = form.items[rowIndex]
+  if (row && unmatchedRowKeys.value.has(row.key)) classes.push('is-unmatched-row')
+  return classes.join(' ')
+}
+
 function addRow() {
   if (isView.value) return
   form.items.push(createRow())
@@ -305,6 +405,10 @@ function resetForm() {
   materialOptions.value = []
   materialLoading.value = false
   searchSeq += 1
+  aiText.value = ''
+  draftDateHint.value = ''
+  degradedHint.value = ''
+  unmatchedRowKeys.value = new Set()
 }
 
 let openSeq = 0
@@ -457,6 +561,26 @@ async function handleSubmit() {
     :close-on-click-modal="false"
     @update:model-value="handleVisibleChange"
   >
+    <div v-if="aiBlockVisible" class="ai-block">
+      <div class="ai-title">AI 一句话填单</div>
+      <el-input
+        v-model="aiText"
+        type="textarea"
+        :rows="2"
+        maxlength="500"
+        show-word-limit
+        :disabled="aiLoading || saving"
+        placeholder="例如：下周三前要 200 个 5 层纸箱和 50 卷封箱胶带"
+      />
+      <div class="ai-actions">
+        <el-button type="primary" plain :loading="aiLoading" :disabled="saving" @click="handleAiDraft">
+          {{ aiLoading ? 'AI 正在理解…' : '帮我填' }}
+        </el-button>
+        <span class="ai-tip">只填空字段，不会覆盖你已经填的内容</span>
+      </div>
+      <el-alert v-if="degradedHint" :title="degradedHint" type="warning" :closable="false" show-icon />
+    </div>
+
     <el-form
       ref="formRef"
       v-loading="detailLoading"
@@ -478,6 +602,7 @@ async function handleSubmit() {
           placeholder="选填"
           style="width: 100%"
         />
+        <div v-if="draftDateHint" class="date-hint">原文提到「{{ draftDateHint }}」，请手动选择日期</div>
       </el-form-item>
 
       <el-form-item label="用途说明" prop="remark">
@@ -498,7 +623,7 @@ async function handleSubmit() {
         v-loading="detailLoading"
         :data="form.items"
         row-key="key"
-        :row-class-name="({ rowIndex }: { rowIndex: number }) => (dupRowFirstIndex.has(rowIndex) ? 'is-dup-row' : '')"
+        :row-class-name="rowClassName"
         border
         size="small"
         style="width: 100%"
@@ -673,5 +798,46 @@ async function handleSubmit() {
   color: #f56c6c;
   font-size: 12px;
   line-height: 1.5;
+}
+
+:deep(tr.is-unmatched-row > td) {
+  background-color: #fdf6ec !important;
+}
+
+.ai-block {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background: #fafcff;
+}
+
+.ai-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.ai-block :deep(.el-alert) {
+  margin-top: 10px;
+}
+
+.ai-tip {
+  font-size: 12px;
+  color: #909399;
+}
+
+.date-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #e6a23c;
 }
 </style>
