@@ -97,7 +97,7 @@ function handleSizeChange(size: number) {
 }
 
 const drawerVisible = ref(false)
-const drawerMode = ref<'create' | 'edit' | 'view'>('create')
+const drawerMode = ref<'create' | 'edit' | 'view' | 'copy'>('create')
 const drawerDemandId = ref<string | undefined>(undefined)
 
 function openCreate() {
@@ -114,6 +114,12 @@ function openView(row: DemandListItem) {
 
 function openEdit(row: DemandListItem) {
   drawerMode.value = 'edit'
+  drawerDemandId.value = row.id
+  drawerVisible.value = true
+}
+
+function openCopy(row: DemandListItem) {
+  drawerMode.value = 'copy'
   drawerDemandId.value = row.id
   drawerVisible.value = true
 }
@@ -337,7 +343,7 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="144" fixed="right" align="center">
+        <el-table-column label="操作" width="190" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openView(row)">
               查看
@@ -360,6 +366,15 @@ onMounted(load)
               @click="handleSubmit(row)"
             >
               提交
+            </el-button>
+            <el-button
+              v-if="can('pd:demand:create')"
+              link
+              type="primary"
+              size="small"
+              @click="openCopy(row)"
+            >
+              复制
             </el-button>
             <el-popconfirm
               v-if="row.status === 'PENDING' && isMine(row) && can('pd:demand:withdraw')"

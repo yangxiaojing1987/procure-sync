@@ -13,7 +13,7 @@ import { formatQty } from '../utils/number'
 
 const props = defineProps<{
   visible: boolean
-  mode: 'create' | 'edit' | 'view'
+  mode: 'create' | 'edit' | 'view' | 'copy'
   demandId?: string
 }>()
 
@@ -69,6 +69,7 @@ const isView = computed(() => props.mode === 'view')
 const drawerTitle = computed(() => {
   if (props.mode === 'create') return '新建需求单'
   if (props.mode === 'edit') return '编辑需求单'
+  if (props.mode === 'copy') return '复制需求单'
   return '需求单详情'
 })
 
@@ -272,8 +273,18 @@ async function loadDetail(id: string, seq: number) {
   try {
     const detail = await fetchDemand(id)
     if (seq !== openSeq) return
-    form.title = detail.title
-    form.needDate = detail.needDate ?? ''
+    const isCopy = props.mode === 'copy'
+    const suffix = '（复制）'
+    if (isCopy) {
+      const base = detail.title.replace(/（复制）$/, '')
+      form.title =
+        base.length + suffix.length > 128
+          ? base.slice(0, 128 - suffix.length) + suffix
+          : base + suffix
+    } else {
+      form.title = detail.title
+    }
+    form.needDate = isCopy ? '' : (detail.needDate ?? '')
     form.remark = detail.remark ?? ''
     form.items =
       detail.items.length > 0
@@ -282,7 +293,7 @@ async function loadDetail(id: string, seq: number) {
               materialId: item.materialId ?? undefined,
               materialName: item.materialName,
               spec: item.spec ?? '',
-              quantity: trimDecimal(item.quantity),
+              quantity: isCopy ? '' : trimDecimal(item.quantity),
               unit: item.unit,
               estPrice: trimDecimal(item.estPrice),
             }),
@@ -304,7 +315,10 @@ async function loadDetail(id: string, seq: number) {
 function openDrawer() {
   resetForm()
   nextTick(() => formRef.value?.clearValidate())
-  if ((props.mode === 'edit' || props.mode === 'view') && props.demandId) {
+  if (
+    (props.mode === 'edit' || props.mode === 'view' || props.mode === 'copy') &&
+    props.demandId
+  ) {
     const seq = ++openSeq
     loadDetail(props.demandId, seq)
   } else {
@@ -377,7 +391,7 @@ async function handleSubmit() {
 
   saving.value = true
   try {
-    if (props.mode === 'create') {
+    if (props.mode === 'create' || props.mode === 'copy') {
       await createDemand(payload)
     } else {
       if (!props.demandId) return
