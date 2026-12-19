@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   approveDemand,
+  fetchDemand,
   fetchDemands,
   rejectDemand,
   submitDemand,
@@ -123,6 +124,26 @@ async function handleSubmit(row: DemandListItem) {
   if (actionLoading.value) return
   actionLoading.value = row.id
   try {
+    const detail = await fetchDemand(row.id)
+    const missingMaterialCount = detail.items.filter(
+      (item) => item.materialId === null,
+    ).length
+    const hasMissingMaterial = missingMaterialCount > 0
+    try {
+      await ElMessageBox.confirm(
+        hasMissingMaterial
+          ? `有 ${missingMaterialCount} 行明细未挂物料，这些行在询价时无法与供应商报价横向比价，仍要提交？`
+          : '确认提交该需求单？',
+        hasMissingMaterial ? '提交前确认' : '提交审批',
+        {
+          type: hasMissingMaterial ? 'warning' : 'info',
+          confirmButtonText: hasMissingMaterial ? '仍然提交' : '确定',
+          cancelButtonText: '取消',
+        },
+      )
+    } catch {
+      return
+    }
     await submitDemand(row.id)
     ElMessage.success('提交成功')
     load()
@@ -330,22 +351,16 @@ onMounted(load)
             >
               编辑
             </el-button>
-            <el-popconfirm
+            <el-button
               v-if="row.status === 'DRAFT' && isMine(row) && can('pd:demand:submit')"
-              title="确认提交该需求单？"
-              @confirm="handleSubmit(row)"
+              link
+              type="primary"
+              size="small"
+              :disabled="actionLoading === row.id"
+              @click="handleSubmit(row)"
             >
-              <template #reference>
-                <el-button
-                  link
-                  type="primary"
-                  size="small"
-                  :disabled="actionLoading === row.id"
-                >
-                  提交
-                </el-button>
-              </template>
-            </el-popconfirm>
+              提交
+            </el-button>
             <el-popconfirm
               v-if="row.status === 'PENDING' && isMine(row) && can('pd:demand:withdraw')"
               title="确认撤回该需求单？"
