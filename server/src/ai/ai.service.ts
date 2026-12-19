@@ -162,9 +162,22 @@ export class AiService {
     firstByKeyword: Map<string, MaterialCandidate>,
     reason: DemandDraftDegradedReason,
   ): DemandDraftResponseDto {
+    const firstMaterialName =
+      ruleDraft.items.length > 0
+        ? (firstByKeyword.get(ruleDraft.items[0].materialName)?.name ??
+          ruleDraft.items[0].materialName)
+        : '';
+    const title = (
+      ruleDraft.items.length === 0
+        ? ''
+        : ruleDraft.items.length === 1
+          ? `${firstMaterialName}采购`
+          : `${firstMaterialName}等${ruleDraft.items.length}项采购`
+    ).slice(0, 20);
     const response: DemandDraftResponseDto = {
       degraded: true,
       reason,
+      title,
       items: ruleDraft.items.map((item) => {
         const candidate = firstByKeyword.get(item.materialName);
         return {
