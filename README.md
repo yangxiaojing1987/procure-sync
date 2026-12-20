@@ -33,7 +33,7 @@
 
 **没上的东西和原因**：不上微服务（单机业务量、一人维护，拆分只增加运维成本）、不上 Redis（唯一想缓存的「权限集合」每次请求现查也就几毫秒）、不上向量库（物料库 20 条，`contains` + 别名表够用，向量召回要等数据量和别名覆盖都上来才有意义）。逐条理由见 [设计取舍与已知限制](docs/项目需求/06-设计取舍与已知限制.md)。
 
-**Docker 与云部署是计划，不是现状**：仓库里没有 `Dockerfile`、没有 `docker-compose.yml`，数据库是本机 PostgreSQL 而非容器。想一条命令跑起来，得先补这两样。
+**Docker Compose 一条命令起环境**：仓库提供 `server/Dockerfile`、`web/Dockerfile`、`web/nginx.conf`、`docker-compose.yml` 与前后端两个 `.dockerignore`；首次初始化数据库时按顺序执行 `sql/init.sql`、`sql/demo.sql`。云部署仍是计划，不是现状。
 
 ## 三、现在能跑到哪一步
 
@@ -176,7 +176,22 @@ curl.exe -s -o NUL -w "%{http_code}" http://localhost:5173             # 期望 
 
 第一条过、第三条不对，多半是 `demo.sql` 没跑；两条都不对，看后端窗口里是不是 `JWT_SECRET` 缺失或者 5432 连不上。
 
-**没有 Docker**：仓库里没有 `Dockerfile`、没有 `docker-compose.yml`，开发这台机器也没装 Docker，所以「一条命令起环境」是计划不是现状，别照着网上那种 `docker compose up` 试。真要跑就是上面四步，Windows 和 macOS 都行，只有 psql 的安装路径要换。补 compose 得把镜像构建、库初始化、`prisma generate` 一起做一遍并实测过才敢贴——贴一个自己没跑过的 compose 文件，比没有更害人。
+**Docker Compose 用法**（在带 Docker 的 Linux / WSL 环境执行）：
+
+```bash
+docker compose up -d --build
+
+# 查看状态 / 日志
+docker compose ps
+docker compose logs -f server
+```
+
+- 前端：http://localhost:8080
+- 健康检查：http://localhost:8080/api/health
+- 首次启动且 `pgdata` 为空时，`db` 容器按 `01-init.sql` → `02-demo.sql` 顺序初始化；已有 `pgdata` 不会重跑初始化，需要重建数据卷时执行 `docker compose down -v`
+- `db` 不映射宿主 5432，容器内通过 `db:5432` 访问，避免与本机真实 PostgreSQL 冲突
+- `POSTGRES_PASSWORD` 默认 `postgres`，可用环境变量覆盖；默认 `JWT_SECRET` 为演示默认值 `procure-sync-demo-secret-change-me`，生产必须换成随机串
+- AI 填单默认关闭（`AI_ENABLED=false`）；需要时设置 `AI_ENABLED=true` 并补 `AI_API_KEY` 即可打开
 
 `server/.env` 不进仓库，需要自建，四个键：`DATABASE_URL`、`JWT_SECRET`、`JWT_EXPIRES_IN`、`OBSERVE_APP_KEY`/`OBSERVE_APP_SECRET`（后两个不配也能跑）。`JWT_SECRET` 缺了后端启动直接报错，这是故意的。
 
