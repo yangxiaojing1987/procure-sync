@@ -15,6 +15,7 @@ import { MaterialModule } from './material/material.module.js';
 import { SupplierModule } from './supplier/supplier.module.js';
 import { RfqModule } from './rfq/rfq.module.js';
 import { OrderModule } from './order/order.module.js';
+import { ExpressModule } from './integration/express/express.module.js';
 import { AiModule } from './ai/ai.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -40,6 +41,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DemandModule,
     RfqModule,
     OrderModule,
+    ExpressModule,
     AiModule,
   ],
   controllers: [AppController],
