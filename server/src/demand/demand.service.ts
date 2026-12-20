@@ -5,6 +5,7 @@ import {
   loadAccessContext,
 } from '../common/scope/data-scope.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { NotifyService } from '../notify/notify.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ApproveDemandDto } from './dto/approve-demand.dto.js';
 import type {
@@ -86,7 +87,10 @@ const DEMAND_STATUS_LABELS: Record<string, string> = {
 
 @Injectable()
 export class DemandService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notify: NotifyService,
+  ) {}
 
   /** 需求单列表：分页 + 关键字 + 状态 + 日期范围 + 只看我的 */
   async findAll(
@@ -375,12 +379,24 @@ export class DemandService {
     id: string,
     operator: DemandOperator,
   ): Promise<DemandDetailDto> {
-    return this.changeStatus(id, operator, {
+    const detail = await this.changeStatus(id, operator, {
       from: 'DRAFT',
       to: 'PENDING',
       actionName: '提交',
       reason: '提交审批',
     });
+    this.notify.demand({
+      action: 'SUBMITTED',
+      demandNo: detail.demandNo,
+      title: detail.title,
+      requesterName: detail.requesterName,
+      deptName: detail.deptName,
+      totalAmount: detail.totalAmount,
+      statusText: DEMAND_STATUS_LABELS[detail.status] ?? detail.status,
+      operatorName: operator.name,
+      occurredAt: new Date(),
+    });
+    return detail;
   }
 
   /** 撤回：仅 PENDING → DRAFT，仅本人 */
@@ -473,7 +489,19 @@ export class DemandService {
       });
     });
 
-    return this.loadDetail(id);
+    const detail = await this.loadDetail(id);
+    this.notify.demand({
+      action: review.to === 'APPROVED' ? 'APPROVED' : 'REJECTED',
+      demandNo: detail.demandNo,
+      title: detail.title,
+      requesterName: detail.requesterName,
+      deptName: detail.deptName,
+      totalAmount: detail.totalAmount,
+      statusText: DEMAND_STATUS_LABELS[detail.status] ?? detail.status,
+      operatorName: operator.name,
+      occurredAt: new Date(),
+    });
+    return detail;
   }
 
   private async changeStatus(
