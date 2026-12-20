@@ -39,7 +39,7 @@ export class FeishuNotifier implements Notifier {
 
     try {
       const meta = ACTION_META[payload.action];
-      const time = new Date().toLocaleString('zh-CN', {
+      const time = payload.occurredAt.toLocaleString('zh-CN', {
         timeZone: 'Asia/Shanghai',
         hour12: false,
       });

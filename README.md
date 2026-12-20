@@ -35,6 +35,8 @@
 
 **Docker Compose 一条命令起环境**：仓库提供 `server/Dockerfile`、`web/Dockerfile`、`web/nginx.conf`、`docker-compose.yml` 与前后端两个 `.dockerignore`；首次初始化数据库时按顺序执行 `sql/init.sql`、`sql/demo.sql`。云部署仍是计划，不是现状。
 
+**飞书群通知（第三方集成）**：需求单提交、审批通过、驳回三处，往飞书群推一张卡片。代码在 `server/src/notify/`，一个 `Notifier` 接口两个实现（`ConsoleNotifier` / `FeishuNotifier`），按 `NOTIFY_CHANNEL` 切换。通知是旁路：调用方不 await，`NotifyService` 内部兜 `catch`，`FeishuNotifier` 自带 3 秒超时与签名校验，发不出去只记 `warn`，接口照常 200。默认走控制台，不配 URL 连日志都不发。
+
 ## 三、现在能跑到哪一步
 
 | 模块 | 做了什么 | 状态 |
@@ -51,6 +53,7 @@
 | M9 审批中心 | 金额分级、或签会签、超时升级 | 仅设计（现在审批直接改状态，不落审批任务表） |
 | 价格库 / 报表 | 历史成交价、供应商绩效 | 仅设计 |
 | M7 AI 辅助 | 一句话填单：粘一句人话 → 标题 / 明细（挂物料）/ 用途说明 / 日期提示；模型超时、无 key、输出不合规时退规则匹配，接口恒 200 并在页面顶部明示。物料语义匹配、审批摘要、制度问答 | **最小闭环已完成**，其余仅设计 |
+| 第三方集成 | 飞书群机器人 Webhook：提交 / 通过 / 驳回三种卡片，签名校验、3 秒超时、失败只记日志；`Notifier` 接口可插拔。飞书登录、审批流、聚水潭、快递100、短信 | **仅做了消息通知** |
 
 规模：27 张表、34 个业务接口（口径不含健康检查）、38 个权限点 / 7 个角色 / 100 条授权、9 个页面、1 个每分钟定时任务。
 测试：`cd server && npm test` 41 条单测（数据范围的角色判定与三个 where 构造 30 条 + `PrismaService` 配置校验 1 条 + AI 规则解析 10 条，不连库、不依赖 `.env`）；`npm run test:e2e` 33 条接口级用例（真库、真守卫、真 HTTP，覆盖七账号三条列表的范围过滤、越权详情 404、本人详情 200、关键字与范围 AND、询价与订单的逐条归属、供应商只看到自家报价与自己的受邀信息、读接口与写接口的守卫（缺码 403、拿不存在的 id 验证守卫放行）、403 与 401，外带 AI 填单接口的四条：降级形状、空文本 400、超长 400、无 token 401）。e2e 断言用相对关系和逐条归属校验，不写死条数和单据 id，seed 重灌后照样能跑。
@@ -193,7 +196,18 @@ docker compose logs -f server
 - `POSTGRES_PASSWORD` 默认 `postgres`，可用环境变量覆盖；默认 `JWT_SECRET` 为演示默认值 `procure-sync-demo-secret-change-me`，生产必须换成随机串
 - AI 填单默认关闭（`AI_ENABLED=false`）；需要时设置 `AI_ENABLED=true` 并补 `AI_API_KEY` 即可打开
 
-`server/.env` 不进仓库，需要自建，四个键：`DATABASE_URL`、`JWT_SECRET`、`JWT_EXPIRES_IN`、`OBSERVE_APP_KEY`/`OBSERVE_APP_SECRET`（后两个不配也能跑）。`JWT_SECRET` 缺了后端启动直接报错，这是故意的。
+`server/.env` 不进仓库，需要自建，四个必填键：`DATABASE_URL`、`JWT_SECRET`、`JWT_EXPIRES_IN`、`OBSERVE_APP_KEY`/`OBSERVE_APP_SECRET`（后两个不配也能跑）。`JWT_SECRET` 缺了后端启动直接报错，这是故意的。
+
+**想让它往飞书群发消息**，在 `server/.env` 里再补两行（地址来自飞书群「设置 → 群机器人 → 自定义机器人」）：
+
+```
+NOTIFY_CHANNEL=feishu
+FEISHU_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/你的地址
+# 机器人勾了「签名校验」才需要这一行
+FEISHU_WEBHOOK_SECRET=
+```
+
+不配就是 `ConsoleNotifier`，后端窗口里打一行 `[通知] 需求单 XQ1011 待审批 | 申请人：王采购 | 金额：¥3600.00`。容器里默认不开，`docker-compose.yml` 故意不传这几个变量。
 
 演示账号密码统一 `123456`：
 
