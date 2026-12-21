@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { fetchOrderDetail, type OrderDetail } from '../api/order'
 import { formatQty } from '../utils/number'
+import ExpressQueryDrawer from './ExpressQueryDrawer.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -36,6 +37,7 @@ const ORDER_STATUS_TAG_TYPES: Record<string, 'info' | 'warning' | 'primary' | 's
 
 const loading = ref(false)
 const detail = ref<OrderDetail | null>(null)
+const expressVisible = ref(false)
 let loadSeq = 0
 
 async function loadDetail() {
@@ -64,6 +66,7 @@ watch(
     } else {
       loadSeq += 1
       loading.value = false
+      expressVisible.value = false
     }
   },
   { immediate: true },
@@ -75,6 +78,10 @@ function handleVisibleChange(value: boolean) {
 
 function handleClose() {
   emit('update:visible', false)
+}
+
+function openExpress() {
+  expressVisible.value = true
 }
 
 function formatDateTime(value: string | null | undefined) {
@@ -193,9 +200,11 @@ function formatExclTotal(totalAmount: string, taxAmount: string) {
     </div>
 
     <template #footer>
+      <el-button @click="openExpress">查快递</el-button>
       <el-button @click="handleClose">关闭</el-button>
     </template>
   </el-drawer>
+  <ExpressQueryDrawer v-model:visible="expressVisible" />
 </template>
 
 <style scoped>
