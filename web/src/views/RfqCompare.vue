@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
-import { ElDatePicker, ElMessage, ElMessageBox } from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import {
   awardRfq,
@@ -39,6 +39,7 @@ const compare = ref<CompareResult | null>(null)
 const quotes = ref<QuoteDetail[]>([])
 const awarding = ref<string | null>(null)
 const expectedDate = ref('')
+const orderDialogVisible = ref(false)
 const orderGenerated = ref(false)
 const creatingOrder = ref(false)
 
@@ -234,48 +235,16 @@ async function handleAward(supplier: CompareSupplier) {
   }
 }
 
-async function handleCreateOrder() {
+function openOrderDialog() {
   if (!compare.value || creatingOrder.value || orderGenerated.value) return
-  const supplier = awardedSupplier.value
-  if (!supplier) return
-  const rfq = compare.value.rfq
+  if (!awardedSupplier.value) return
   expectedDate.value = ''
+  orderDialogVisible.value = true
+}
 
-  try {
-    await ElMessageBox.confirm(
-      h('div', [
-        h('div', `中标供应商：${supplier.supplierName}`),
-        h('div', `含税合计：¥${formatMoney(supplier.totalIncl)}`),
-        h('div', `明细条数：${compare.value.lines.length} 条`),
-        h('div', { style: 'margin-top: 12px' }, [
-          h(
-            'div',
-            { style: 'margin-bottom: 6px; color: #606266; font-size: 13px' },
-            '预计到货日期',
-          ),
-          h(ElDatePicker, {
-            modelValue: expectedDate.value,
-            'onUpdate:modelValue': (value: string) => {
-              expectedDate.value = value ?? ''
-            },
-            type: 'date',
-            valueFormat: 'YYYY-MM-DD',
-            placeholder: '留空则取需求单的需求日期',
-            style: 'width: 100%',
-          }),
-        ]),
-      ]),
-      '生成采购订单',
-      {
-        confirmButtonText: '生成订单',
-        cancelButtonText: '取消',
-        type: 'warning',
-      },
-    )
-  } catch {
-    return
-  }
-
+async function submitOrder() {
+  if (!compare.value || creatingOrder.value) return
+  const rfq = compare.value.rfq
   creatingOrder.value = true
   try {
     const payload: { rfqId: string; expectedDate?: string } = {
@@ -285,6 +254,7 @@ async function handleCreateOrder() {
     const res = await createOrder(payload)
     ElMessage.success(`已生成订单 ${res.orderNo}`)
     orderGenerated.value = true
+    orderDialogVisible.value = false
     router.push('/orders')
   } catch (err) {
     const error = err as {
@@ -326,8 +296,7 @@ async function handleCreateOrder() {
           v-if="compare.rfq.status === 'AWARDED' && can('po:create')"
           type="primary"
           :disabled="orderGenerated || creatingOrder"
-          :loading="creatingOrder"
-          @click="handleCreateOrder"
+          @click="openOrderDialog"
         >
           {{ orderGenerated ? '已生成订单' : '生成订单' }}
         </el-button>
@@ -455,6 +424,36 @@ async function handleCreateOrder() {
       </el-card>
     </template>
   </div>
+  <el-dialog
+    v-model="orderDialogVisible"
+    title="生成采购订单"
+    width="420px"
+    :close-on-click-modal="false"
+  >
+    <template v-if="awardedSupplier">
+      <div>中标供应商：{{ awardedSupplier.supplierName }}</div>
+      <div>含税合计：¥{{ formatMoney(awardedSupplier.totalIncl) }}</div>
+      <div>明细条数：{{ compare?.lines.length ?? 0 }} 条</div>
+      <div style="margin-top: 12px">
+        <div style="margin-bottom: 6px; color: #606266; font-size: 13px">
+          预计到货日期
+        </div>
+        <el-date-picker
+          v-model="expectedDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="留空则取需求单的需求日期"
+          style="width: 100%"
+        />
+      </div>
+    </template>
+    <template #footer>
+      <el-button @click="orderDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="creatingOrder" @click="submitOrder">
+        生成订单
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
