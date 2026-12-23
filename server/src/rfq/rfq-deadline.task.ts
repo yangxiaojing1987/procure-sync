@@ -16,13 +16,13 @@ export class RfqDeadlineTask {
   @Cron(CronExpression.EVERY_MINUTE)
   async closeExpiredRfqs(): Promise<void> {
     const closed = await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<{ id: bigint }[]>`
+      const rows = await tx.$queryRaw<{ id: bigint; demand_id: bigint }[]>`
         update rfq
            set status = 'CLOSED',
                updated_at = now()
          where status = 'QUOTING'
            and deadline < now()
-        returning id
+        returning id, demand_id
       `;
 
       for (const row of rows) {
@@ -42,6 +42,29 @@ export class RfqDeadlineTask {
             hash: null,
           },
         });
+        const affected = await tx.$executeRaw`
+          update purchase_demand
+             set status = 'APPROVED', updated_at = now()
+           where id = ${row.demand_id} and status = 'IN_RFQ'
+        `;
+        if (affected === 1) {
+          await tx.audit_log.create({
+            data: {
+              biz_type: 'demand',
+              biz_id: row.demand_id,
+              action: 'STATUS_CHANGE',
+              operator_id: null,
+              operator_name: '系统',
+              before_data: { status: 'IN_RFQ' },
+              after_data: {
+                status: 'APPROVED',
+                reason: '报价截止未定标，退回重新询价',
+              },
+              prev_hash: null,
+              hash: null,
+            },
+          });
+        }
       }
 
       return rows.length;

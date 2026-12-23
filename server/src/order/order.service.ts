@@ -375,12 +375,12 @@ export class OrderService {
           const unitPrice = new Prisma.Decimal(item.unit_price.toString());
           const taxRate = new Prisma.Decimal(item.tax_rate.toString());
           const lineTotal = quantity.mul(unitPrice);
-          totalAmount = totalAmount.plus(lineTotal);
 
           const amount =
             item.amount === null
               ? lineTotal.toDecimalPlaces(2)
               : new Prisma.Decimal(item.amount.toString());
+          totalAmount = totalAmount.plus(amount);
           const taxFactor = new Prisma.Decimal(1).plus(taxRate.div(100));
           const exclTax = amount.div(taxFactor).toDecimalPlaces(2);
           taxAmount = taxAmount.plus(amount.minus(exclTax));
